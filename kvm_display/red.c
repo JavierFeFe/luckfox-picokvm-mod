@@ -29,6 +29,11 @@ LV_FONT_DECLARE(lv_font_Alatsi_Regular_42)
 
 bool red_ip_eth0(unsigned char ip[4])
 {
+#ifdef RED_PRUEBA_SIN_IP
+    // Solo para ver en pantalla el aviso de «sin IP» sin quitársela al KVM.
+    (void)ip;
+    return false;
+#endif
     struct ifreq r;
     memset(&r, 0, sizeof r);
     strncpy(r.ifr_name, "eth0", IFNAMSIZ - 1);
@@ -143,7 +148,7 @@ void red_crear_casilla(lv_ui *ui, int x, int y, int ancho, int alto)
 }
 
 /* Arriba, solo la IP de eth0 (la escribe update.c en Main_Date_Label), con la
- * fuente más grande en la que quepa: Abel 48, Alatsi 42 o Montserrat 32. El
+ * fuente más grande en la que quepa: Abel 48, Alatsi 42, Montserrat 32 o 18. El
  * logo y la línea grande de la hora se ocultan. */
 void red_preparar_cabecera(lv_ui *ui)
 {
@@ -153,8 +158,8 @@ void red_preparar_cabecera(lv_ui *ui)
         lv_obj_add_flag(ui->Main_Clock_Label, LV_OBJ_FLAG_HIDDEN);
     if (ui->Main_Date_Label) {
         lv_label_set_long_mode(ui->Main_Date_Label, LV_LABEL_LONG_CLIP);
-        // Hasta que update.c escriba la IP, vacía (la plantilla trae una fecha).
-        lv_label_set_text(ui->Main_Date_Label, "");
+        // Hasta que update.c escriba la IP (la plantilla trae una fecha).
+        lv_label_set_text(ui->Main_Date_Label, RED_SIN_IP);
     }
     red_ajustar_ip(ui);
 }
@@ -163,12 +168,13 @@ void red_ajustar_ip(lv_ui *ui)
 {
     static const lv_font_t *fuentes[] = {
         &lv_font_Abel_regular_48, &lv_font_Alatsi_Regular_42, &lv_font_montserratMedium_32,
+        &lv_font_montserratMedium_18,
     };
     lv_obj_t *l = ui->Main_Date_Label;
     if (!l)
         return;
     const char *texto = lv_label_get_text(l);
-    const lv_font_t *f = fuentes[2];
+    const lv_font_t *f = fuentes[sizeof fuentes / sizeof fuentes[0] - 1];
     lv_point_t t;
     for (size_t i = 0; i < sizeof fuentes / sizeof fuentes[0]; i++) {
         lv_txt_get_size(&t, texto, fuentes[i], 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);

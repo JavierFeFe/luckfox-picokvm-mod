@@ -15,6 +15,9 @@
 #include <stddef.h>
 #include "kvmui/gui_guider.h"
 
+/* Lo que sale arriba mientras eth0 no tiene IP. */
+#define RED_SIN_IP "Asignando IP..."
+
 /* IP de eth0; false si no tiene. */
 bool red_ip_eth0(unsigned char ip[4]);
 

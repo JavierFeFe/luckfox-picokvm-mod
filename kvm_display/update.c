@@ -35,12 +35,12 @@ void get_current_time_str(char* buffer, size_t size)
 void get_current_date_weekday_str(char* buffer, size_t size) 
 {
     // La IP entera de eth0 (red.c), en grande arriba; sin IP (los primeros
-    // segundos tras arrancar), nada: ni la fecha de antes.
+    // segundos tras arrancar o sin cable), un aviso en su lugar.
     unsigned char ip[4];
     if (red_ip_eth0(ip))
         snprintf(buffer, size, "%u.%u.%u.%u", ip[0], ip[1], ip[2], ip[3]);
-    else if (size > 0)
-        buffer[0] = '\0';
+    else
+        snprintf(buffer, size, "%s", RED_SIN_IP);
 }
 
 int get_network_stats(const char* interface, NetworkStats* stats) 
