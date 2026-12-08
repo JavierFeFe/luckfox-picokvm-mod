@@ -1,0 +1,182 @@
+#include "red.h"
+
+#include <net/if.h>
+#include <netinet/in.h>
+#include <stdio.h>
+#include <string.h>
+#include <sys/ioctl.h>
+#include <sys/socket.h>
+#include <unistd.h>
+
+#include "lvgl/lvgl.h"
+
+LV_FONT_DECLARE(lv_font_Alatsi_Regular_42)
+
+/* Franja de arriba de la pantalla principal (las casillas empiezan en y=133). */
+#define FRANJA_ALTO 128
+#define ANCHO_UTIL 236
+
+/* Corte a mano: existe mientras la red compartida está cortada. Lo aplica
+ * /userdata/usbnet.sh (iptables -I FORWARD -i usb0 -j DROP). */
+#define FLAG "/userdata/lan-virtual.off"
+
+/* Verde: funciona. Rojo: activada pero sin enlace USB con el equipo o sin
+ * cable en el KVM. Sin fondo (el de las casillas inactivas de HDMI y USB):
+ * desactivada a mano. */
+#define COLOR_FUNCIONA 0x18a84a
+#define COLOR_NO_FUNCIONA 0xd93636
+#define COLOR_DESACTIVADA 0x101010
+
+bool red_ip_eth0(unsigned char ip[4])
+{
+    struct ifreq r;
+    memset(&r, 0, sizeof r);
+    strncpy(r.ifr_name, "eth0", IFNAMSIZ - 1);
+    r.ifr_addr.sa_family = AF_INET;
+    int fd = socket(AF_INET, SOCK_DGRAM, 0);
+    if (fd < 0)
+        return false;
+    int ok = ioctl(fd, SIOCGIFADDR, &r) == 0;
+    close(fd);
+    if (!ok)
+        return false;
+    memcpy(ip, &((struct sockaddr_in *)&r.ifr_addr)->sin_addr, 4);
+    return true;
+}
+
+/* ¿Interfaz levantada y con enlace? Se pregunta al kernel y no a
+ * /sys/class/net: la entrada de usb0 cuelga del dispositivo USB y se queda
+ * apuntando a una ruta que ya no existe tras una reconexión. */
+static bool con_enlace(const char *nombre)
+{
+    struct ifreq r;
+    memset(&r, 0, sizeof r);
+    strncpy(r.ifr_name, nombre, IFNAMSIZ - 1);
+    int fd = socket(AF_INET, SOCK_DGRAM, 0);
+    if (fd < 0)
+        return false;
+    int ok = ioctl(fd, SIOCGIFFLAGS, &r) == 0;
+    close(fd);
+    return ok && (r.ifr_flags & (IFF_UP | IFF_RUNNING)) == (IFF_UP | IFF_RUNNING);
+}
+
+static bool activada_a_mano(void)
+{
+    return access(FLAG, F_OK) != 0;
+}
+
+bool red_compartida_activa(void)
+{
+    return activada_a_mano() && con_enlace("usb0") && con_enlace("eth0");
+}
+
+static void cambiar_a_mano(void)
+{
+    if (activada_a_mano()) {
+        FILE *f = fopen(FLAG, "w");
+        if (f)
+            fclose(f);
+    } else {
+        unlink(FLAG);
+    }
+}
+
+void red_pintar(lv_ui *ui)
+{
+    if (!ui->Main_RED_Cont)
+        return;
+    uint32_t color = !activada_a_mano()     ? COLOR_DESACTIVADA
+                     : red_compartida_activa() ? COLOR_FUNCIONA
+                                               : COLOR_NO_FUNCIONA;
+    lv_obj_set_style_bg_color(ui->Main_RED_Cont, lv_color_hex(color), LV_PART_MAIN | LV_STATE_DEFAULT);
+}
+
+/* Un toque en la casilla activa o desactiva la red compartida. Si se desliza
+ * para cambiar de página, el gesto de la pantalla (events_init.c) espera a que
+ * se suelte el dedo y LVGL no manda LV_EVENT_CLICKED. */
+static void casilla_red_evento(lv_event_t *e)
+{
+    if (lv_event_get_code(e) != LV_EVENT_CLICKED)
+        return;
+    cambiar_a_mano();
+    red_pintar(lv_event_get_user_data(e));
+}
+
+/* Mismo estilo que las casillas HDMI y USB de setup_scr_Main.c. */
+void red_crear_casilla(lv_ui *ui, int x, int y, int ancho, int alto)
+{
+    ui->Main_RED_Cont = lv_obj_create(ui->Main);
+    lv_obj_set_pos(ui->Main_RED_Cont, x, y);
+    lv_obj_set_size(ui->Main_RED_Cont, ancho, alto);
+    lv_obj_set_scrollbar_mode(ui->Main_RED_Cont, LV_SCROLLBAR_MODE_OFF);
+    lv_obj_clear_flag(ui->Main_RED_Cont, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_flag(ui->Main_RED_Cont, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_style_border_width(ui->Main_RED_Cont, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_radius(ui->Main_RED_Cont, 10, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_bg_opa(ui->Main_RED_Cont, 255, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_bg_color(ui->Main_RED_Cont, lv_color_hex(0x101010), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_bg_grad_dir(ui->Main_RED_Cont, LV_GRAD_DIR_NONE, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_pad_all(ui->Main_RED_Cont, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_shadow_width(ui->Main_RED_Cont, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
+
+    ui->Main_RED_Img = lv_img_create(ui->Main_RED_Cont);
+    lv_img_set_src(ui->Main_RED_Img, &_net_alpha_64x64);
+    lv_obj_set_pos(ui->Main_RED_Img, (ancho - 64) / 2, 0);
+    lv_obj_set_size(ui->Main_RED_Img, 64, 64);
+    lv_obj_set_style_img_recolor_opa(ui->Main_RED_Img, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_img_opa(ui->Main_RED_Img, 255, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_clear_flag(ui->Main_RED_Img, LV_OBJ_FLAG_CLICKABLE);
+
+    ui->Main_RED_Headline = lv_label_create(ui->Main_RED_Cont);
+    lv_label_set_text(ui->Main_RED_Headline, "RED");
+    lv_label_set_long_mode(ui->Main_RED_Headline, LV_LABEL_LONG_CLIP);
+    lv_obj_set_pos(ui->Main_RED_Headline, 0, 64);
+    lv_obj_set_size(ui->Main_RED_Headline, ancho, 18);
+    lv_obj_set_style_text_color(ui->Main_RED_Headline, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(ui->Main_RED_Headline, &lv_font_montserratMedium_18, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_align(ui->Main_RED_Headline, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_bg_opa(ui->Main_RED_Headline, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_pad_all(ui->Main_RED_Headline, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
+
+    lv_obj_add_event_cb(ui->Main_RED_Cont, casilla_red_evento, LV_EVENT_CLICKED, ui);
+    red_pintar(ui);
+}
+
+/* Arriba, solo la IP de eth0 (la escribe update.c en Main_Date_Label), con la
+ * fuente más grande en la que quepa: Abel 48, Alatsi 42 o Montserrat 32. El
+ * logo y la línea grande de la hora se ocultan. */
+void red_preparar_cabecera(lv_ui *ui)
+{
+    if (ui->Main_Logo_Img)
+        lv_obj_add_flag(ui->Main_Logo_Img, LV_OBJ_FLAG_HIDDEN);
+    if (ui->Main_Clock_Label)
+        lv_obj_add_flag(ui->Main_Clock_Label, LV_OBJ_FLAG_HIDDEN);
+    if (ui->Main_Date_Label)
+        lv_label_set_long_mode(ui->Main_Date_Label, LV_LABEL_LONG_CLIP);
+    red_ajustar_ip(ui);
+}
+
+void red_ajustar_ip(lv_ui *ui)
+{
+    static const lv_font_t *fuentes[] = {
+        &lv_font_Abel_regular_48, &lv_font_Alatsi_Regular_42, &lv_font_montserratMedium_32,
+    };
+    lv_obj_t *l = ui->Main_Date_Label;
+    if (!l)
+        return;
+    const char *texto = lv_label_get_text(l);
+    const lv_font_t *f = fuentes[2];
+    lv_point_t t;
+    for (size_t i = 0; i < sizeof fuentes / sizeof fuentes[0]; i++) {
+        lv_txt_get_size(&t, texto, fuentes[i], 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+        if (t.x <= ANCHO_UTIL) {
+            f = fuentes[i];
+            break;
+        }
+    }
+    lv_txt_get_size(&t, texto, f, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    if (lv_obj_get_style_text_font(l, LV_PART_MAIN) != f)
+        lv_obj_set_style_text_font(l, f, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_pos(l, 0, (FRANJA_ALTO - t.y) / 2);
+    lv_obj_set_size(l, 240, t.y);
+}

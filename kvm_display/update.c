@@ -1,4 +1,5 @@
 #include "update.h"
+#include "red.h"
 #include <time.h>
 #include <locale.h>
 
@@ -18,6 +19,13 @@ void get_current_time_str(char* buffer, size_t size)
     //setenv("TZ", "CST-8", 1);
     //tzset();
 
+    // Línea grande: el final de la IP de eth0 (red.c); sin IP, la hora.
+    unsigned char ip[4];
+    if (red_ip_eth0(ip)) {
+        snprintf(buffer, size, "%u.%u", ip[2], ip[3]);
+        return;
+    }
+
     time_t now = time(NULL);
     struct tm* tm_info = localtime(&now);
 
@@ -26,6 +34,13 @@ void get_current_time_str(char* buffer, size_t size)
 
 void get_current_date_weekday_str(char* buffer, size_t size) 
 {
+    // Línea de debajo: la IP entera de eth0 (red.c); sin IP, la fecha.
+    unsigned char ip[4];
+    if (red_ip_eth0(ip)) {
+        snprintf(buffer, size, "%u.%u.%u.%u", ip[0], ip[1], ip[2], ip[3]);
+        return;
+    }
+
     time_t now = time(NULL);
     struct tm* tm_info = localtime(&now);
 
@@ -237,6 +252,10 @@ void* run_monitor_loop(void* arg) {
 static void update_ui_timer(lv_timer_t * timer) {
     (void)timer;
 
+    // Casilla de la red compartida por USB: verde o roja (red.c). Antes de la
+    // comprobación de abajo, que sale si no existe la pantalla del monitor.
+    red_pintar(&guider_ui);
+
     int cpu, ram,temp;
     double down,up;
     bool components_valid = 
@@ -307,6 +326,7 @@ static void update_ui_timer(lv_timer_t * timer) {
     if(guider_ui.Main_Date_Label)
     {
         lv_label_set_text(guider_ui.Main_Date_Label,date_week_str);
+        red_ajustar_ip(&guider_ui);
     }
 
     if (guider_ui.Main_USB_Cont)

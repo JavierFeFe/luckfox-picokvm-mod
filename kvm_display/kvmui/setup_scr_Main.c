@@ -10,6 +10,7 @@
 #include "lvgl/lvgl.h"
 #include <stdio.h>
 #include "gui_guider.h"
+#include "../red.h"
 #include "events_init.h"
 #include "widgets_init.h"
 #include "custom.h"
@@ -91,8 +92,8 @@ void setup_scr_Main(lv_ui *ui)
 
     //Write codes Main_HDMI_Cont
     ui->Main_HDMI_Cont = lv_obj_create(ui->Main);
-    lv_obj_set_pos(ui->Main_HDMI_Cont, 10, 133);
-    lv_obj_set_size(ui->Main_HDMI_Cont, 108, 96);
+    lv_obj_set_pos(ui->Main_HDMI_Cont, 6, 133);
+    lv_obj_set_size(ui->Main_HDMI_Cont, 72, 96);
     lv_obj_set_scrollbar_mode(ui->Main_HDMI_Cont, LV_SCROLLBAR_MODE_OFF);
 
     //Write style for Main_HDMI_Cont, Part: LV_PART_MAIN, State: LV_STATE_DEFAULT.
@@ -112,7 +113,7 @@ void setup_scr_Main(lv_ui *ui)
     lv_img_set_src(ui->Main_HDMI_Img, &_HDMI_alpha_64x64);
     lv_img_set_pivot(ui->Main_HDMI_Img, 50,50);
     lv_img_set_angle(ui->Main_HDMI_Img, 0);
-    lv_obj_set_pos(ui->Main_HDMI_Img, 22, 0);
+    lv_obj_set_pos(ui->Main_HDMI_Img, 4, 0);
     lv_obj_set_size(ui->Main_HDMI_Img, 64, 64);
 
     //Write style for Main_HDMI_Img, Part: LV_PART_MAIN, State: LV_STATE_DEFAULT.
@@ -125,8 +126,8 @@ void setup_scr_Main(lv_ui *ui)
     ui->Main_HDMI_Headline = lv_label_create(ui->Main_HDMI_Cont);
     lv_label_set_text(ui->Main_HDMI_Headline, "HDMI\n");
     lv_label_set_long_mode(ui->Main_HDMI_Headline, LV_LABEL_LONG_WRAP);
-    lv_obj_set_pos(ui->Main_HDMI_Headline, 20, 64);
-    lv_obj_set_size(ui->Main_HDMI_Headline, 64, 16);
+    lv_obj_set_pos(ui->Main_HDMI_Headline, 0, 64);
+    lv_obj_set_size(ui->Main_HDMI_Headline, 72, 18);
 
     //Write style for Main_HDMI_Headline, Part: LV_PART_MAIN, State: LV_STATE_DEFAULT.
     lv_obj_set_style_border_width(ui->Main_HDMI_Headline, 0, LV_PART_MAIN|LV_STATE_DEFAULT);
@@ -146,8 +147,8 @@ void setup_scr_Main(lv_ui *ui)
 
     //Write codes Main_USB_Cont
     ui->Main_USB_Cont = lv_obj_create(ui->Main);
-    lv_obj_set_pos(ui->Main_USB_Cont, 122, 133);
-    lv_obj_set_size(ui->Main_USB_Cont, 108, 96);
+    lv_obj_set_pos(ui->Main_USB_Cont, 84, 133);
+    lv_obj_set_size(ui->Main_USB_Cont, 72, 96);
     lv_obj_set_scrollbar_mode(ui->Main_USB_Cont, LV_SCROLLBAR_MODE_OFF);
 
     //Write style for Main_USB_Cont, Part: LV_PART_MAIN, State: LV_STATE_DEFAULT.
@@ -167,7 +168,7 @@ void setup_scr_Main(lv_ui *ui)
     lv_img_set_src(ui->Main_USB_Img, &_USB_alpha_64x64);
     lv_img_set_pivot(ui->Main_USB_Img, 50,50);
     lv_img_set_angle(ui->Main_USB_Img, 0);
-    lv_obj_set_pos(ui->Main_USB_Img, 22, 0);
+    lv_obj_set_pos(ui->Main_USB_Img, 4, 0);
     lv_obj_set_size(ui->Main_USB_Img, 64, 64);
 
     //Write style for Main_USB_Img, Part: LV_PART_MAIN, State: LV_STATE_DEFAULT.
@@ -180,8 +181,8 @@ void setup_scr_Main(lv_ui *ui)
     ui->Main_USB_Headline = lv_label_create(ui->Main_USB_Cont);
     lv_label_set_text(ui->Main_USB_Headline, "USB");
     lv_label_set_long_mode(ui->Main_USB_Headline, LV_LABEL_LONG_WRAP);
-    lv_obj_set_pos(ui->Main_USB_Headline, 30, 64);
-    lv_obj_set_size(ui->Main_USB_Headline, 48, 16);
+    lv_obj_set_pos(ui->Main_USB_Headline, 0, 64);
+    lv_obj_set_size(ui->Main_USB_Headline, 72, 18);
 
     //Write style for Main_USB_Headline, Part: LV_PART_MAIN, State: LV_STATE_DEFAULT.
     lv_obj_set_style_border_width(ui->Main_USB_Headline, 0, LV_PART_MAIN|LV_STATE_DEFAULT);
@@ -200,6 +201,9 @@ void setup_scr_Main(lv_ui *ui)
     lv_obj_set_style_shadow_width(ui->Main_USB_Headline, 0, LV_PART_MAIN|LV_STATE_DEFAULT);
 
     //The custom code of Main.
+    // Tercera casilla: la red compartida por USB (red.c).
+    red_crear_casilla(ui, 162, 133, 72, 96);
+    red_preparar_cabecera(ui);
 
 
     //Update current screen layout.

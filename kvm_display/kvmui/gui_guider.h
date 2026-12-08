@@ -29,6 +29,10 @@ typedef struct
 	lv_obj_t *Main_USB_Cont;
 	lv_obj_t *Main_USB_Img;
 	lv_obj_t *Main_USB_Headline;
+	/* Casilla de la red compartida por USB (red.c). */
+	lv_obj_t *Main_RED_Cont;
+	lv_obj_t *Main_RED_Img;
+	lv_obj_t *Main_RED_Headline;
 	lv_obj_t *Monitor;
 	bool Monitor_del;
 	lv_obj_t *Monitor_CPU_Used_Cont;
