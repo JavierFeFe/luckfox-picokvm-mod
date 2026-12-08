@@ -22,6 +22,7 @@ type Devices struct {
 	MassStorage   bool `json:"mass_storage"`
 	Mtp           bool `json:"mtp"`
 	Audio         bool `json:"audio"`
+	Network       bool `json:"network"`
 }
 
 // Config is a struct that represents the customizations for a USB gadget.

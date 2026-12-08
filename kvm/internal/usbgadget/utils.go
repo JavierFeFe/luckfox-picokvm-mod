@@ -52,6 +52,15 @@ func compareFileContent(oldContent []byte, newContent []byte, looserMatch bool) 
 		return true
 	}
 
+	// Las MAC de la función NCM (host_addr, dev_addr) se leen con un NUL y un
+	// salto de línea al final («02:4b:56:4d:00:02\x00\n»).
+	if len(oldContent) == len(newContent)+2 &&
+		bytes.Equal(oldContent[:len(newContent)], newContent) &&
+		oldContent[len(newContent)] == 0 &&
+		oldContent[len(newContent)+1] == 10 {
+		return true
+	}
+
 	if len(newContent) == 4 {
 		if len(oldContent) < 6 || len(oldContent) > 7 {
 			return false

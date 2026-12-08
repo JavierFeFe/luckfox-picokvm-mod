@@ -211,6 +211,9 @@ var defaultConfig = &Config{
 		MassStorage:   true,
 		Audio:         false, //At any given time, only one of Audio and Mtp can be set to true
 		Mtp:           false,
+		// Red por USB (NCM) para compartir la red del KVM con el equipo
+		// conectado. Activada si kvm_config.json no dice lo contrario.
+		Network: true,
 	},
 	NetworkConfig:        &network.NetworkConfig{},
 	AppliedNetworkConfig: nil,
