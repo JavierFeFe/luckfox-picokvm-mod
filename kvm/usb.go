@@ -115,7 +115,14 @@ func initUsbGadget() {
 }
 
 func initSystemInfo() {
-	if !config.AutoMountSystemInfo {
+	// Si hay una imagen recordada (ultima_imagen.go) y no es system_info.img,
+	// se monta esa en vez de system_info.img.
+	if last := config.LastVirtualMedia; last != nil &&
+		!(last.Source == lastMediaStorage && last.Filename == "system_info.img") {
+		go mountLastVirtualMedia()
+		return
+	}
+	if !config.AutoMountSystemInfo && config.LastVirtualMedia == nil {
 		return
 	}
 

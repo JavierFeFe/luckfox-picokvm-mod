@@ -129,6 +129,9 @@ type Config struct {
 	WireguardConfig      WireguardConfig        `json:"wireguard_config"`
 	NpuAppEnabled        bool                   `json:"npu_app_enabled"`
 	Firewall             *FirewallConfig        `json:"firewall"`
+
+	// Última imagen montada desde la web, para volver a montarla (ultima_imagen.go).
+	LastVirtualMedia *LastVirtualMedia `json:"last_virtual_media,omitempty"`
 }
 
 type FirewallConfig struct {
