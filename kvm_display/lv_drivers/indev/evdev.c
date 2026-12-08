@@ -106,7 +106,9 @@ void evdev_init()
     evdev_device_set_swap_axes(&global_dsc, EVDEV_SWAP_AXES);
 #endif
 #if EVDEV_CALIBRATE
-    evdev_device_set_calibration(&global_dsc, EVDEV_HOR_MIN, EVDEV_VER_MIN, EVDEV_HOR_MAX, EVDEV_VER_MAX);
+    /* La función recibe (ver_min, hor_min, ver_max, hor_max): llamarla con los
+     * HOR delante cambiaba los ejes. */
+    evdev_device_set_calibration(&global_dsc, EVDEV_VER_MIN, EVDEV_HOR_MIN, EVDEV_VER_MAX, EVDEV_HOR_MAX);
 #endif
     evdev_device_set_file(&global_dsc, EVDEV_NAME);
 }
