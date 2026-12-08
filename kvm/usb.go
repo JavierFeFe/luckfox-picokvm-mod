@@ -3,7 +3,9 @@ package kvm
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"kvm/internal/usbgadget"
@@ -12,6 +14,62 @@ import (
 var gadget *usbgadget.UsbGadget
 var reinitLock sync.Mutex
 var isReinitializing bool
+
+// hidMissingPending: hay ya una comprobación de «HID perdido» en marcha.
+var hidMissingPending atomic.Bool
+
+// hidMissingGrace: cuánto se espera antes de dar un HID por perdido. Los
+// /dev/hidg* desaparecen un instante cada vez que el USB se desengancha y se
+// vuelve a enganchar (por ejemplo, al montar una imagen en modo CD/DVD, que el
+// propio kvm_app hace desenganchando el USB); reinicializar en ese hueco
+// desmontaba la imagen recién montada.
+const hidMissingGrace = 3 * time.Second
+
+// hidDevicesPresent: ¿están todos los /dev/hidg* de los HID activados?
+func hidDevicesPresent() bool {
+	want := 0
+	if config.UsbDevices != nil {
+		for _, on := range []bool{config.UsbDevices.Keyboard, config.UsbDevices.AbsoluteMouse, config.UsbDevices.RelativeMouse} {
+			if on {
+				want++
+			}
+		}
+	}
+	have, _ := filepath.Glob("/dev/hidg*")
+	return len(have) >= want
+}
+
+// handleHidDeviceMissing avisa al cliente y, si el HID sigue sin aparecer
+// pasado hidMissingGrace, reinicializa el gadget.
+func handleHidDeviceMissing(device string, err error) {
+	usbLogger.Error().
+		Str("device", device).
+		Err(err).
+		Msg("HID device missing, sending notification to client")
+
+	if currentSession != nil {
+		writeJSONRPCEvent("hidDeviceMissing", map[string]interface{}{
+			"device": device,
+			"error":  err.Error(),
+		}, currentSession)
+	}
+
+	if !hidMissingPending.CompareAndSwap(false, true) {
+		return
+	}
+	go func() {
+		defer hidMissingPending.Store(false)
+		time.Sleep(hidMissingGrace)
+		if hidDevicesPresent() {
+			usbLogger.Info().Str("device", device).Msg("HID device back after a transient loss, not reinitializing")
+			return
+		}
+		usbLogger.Info().Str("device", device).Msg("Attempting to reinitialize USB gadget due to missing HID device")
+		if err := rpcReinitializeUsbGadget(); err != nil {
+			usbLogger.Error().Err(err).Msg("Failed to auto-reinitialize USB gadget")
+		}
+	}()
+}
 
 // initUsbGadget initializes the USB gadget.
 // call it only after the config is loaded.
@@ -48,26 +106,7 @@ func initUsbGadget() {
 	})
 
 	// Set callback for HID device missing errors
-	gadget.SetOnHidDeviceMissing(func(device string, err error) {
-		usbLogger.Error().
-			Str("device", device).
-			Err(err).
-			Msg("HID device missing, sending notification to client")
-
-		if currentSession != nil {
-			writeJSONRPCEvent("hidDeviceMissing", map[string]interface{}{
-				"device": device,
-				"error":  err.Error(),
-			}, currentSession)
-		}
-
-		go func() {
-			usbLogger.Info().Str("device", device).Msg("Attempting to reinitialize USB gadget due to missing HID device")
-			if err := rpcReinitializeUsbGadget(); err != nil {
-				usbLogger.Error().Err(err).Msg("Failed to auto-reinitialize USB gadget")
-			}
-		}()
-	})
+	gadget.SetOnHidDeviceMissing(handleHidDeviceMissing)
 
 	// open the keyboard hid file to listen for keyboard events
 	if err := gadget.OpenKeyboardHidFile(); err != nil {
@@ -208,26 +247,7 @@ func rpcReinitializeUsbGadget() error {
 			writeJSONRPCEvent("keyboardLedState", state, currentSession)
 		}
 	})
-	gadget.SetOnHidDeviceMissing(func(device string, err error) {
-		usbLogger.Error().
-			Str("device", device).
-			Err(err).
-			Msg("HID device missing, sending notification to client")
-
-		if currentSession != nil {
-			writeJSONRPCEvent("hidDeviceMissing", map[string]interface{}{
-				"device": device,
-				"error":  err.Error(),
-			}, currentSession)
-		}
-
-		go func() {
-			usbLogger.Info().Str("device", device).Msg("Attempting to reinitialize USB gadget due to missing HID device")
-			if err := rpcReinitializeUsbGadget(); err != nil {
-				usbLogger.Error().Err(err).Msg("Failed to auto-reinitialize USB gadget")
-			}
-		}()
-	})
+	gadget.SetOnHidDeviceMissing(handleHidDeviceMissing)
 
 	// Reopen keyboard HID file
 	if err := gadget.OpenKeyboardHidFile(); err != nil {
