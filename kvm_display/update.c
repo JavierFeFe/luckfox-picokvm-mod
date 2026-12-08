@@ -34,24 +34,13 @@ void get_current_time_str(char* buffer, size_t size)
 
 void get_current_date_weekday_str(char* buffer, size_t size) 
 {
-    // Línea de debajo: la IP entera de eth0 (red.c); sin IP, la fecha.
+    // La IP entera de eth0 (red.c), en grande arriba; sin IP (los primeros
+    // segundos tras arrancar), nada: ni la fecha de antes.
     unsigned char ip[4];
-    if (red_ip_eth0(ip)) {
+    if (red_ip_eth0(ip))
         snprintf(buffer, size, "%u.%u.%u.%u", ip[0], ip[1], ip[2], ip[3]);
-        return;
-    }
-
-    time_t now = time(NULL);
-    struct tm* tm_info = localtime(&now);
-
-
-    char* old_locale = setlocale(LC_TIME, "C");
-
-    strftime(buffer, size, "%Y-%m-%d %A", tm_info);
- 
-    if (old_locale) {
-        setlocale(LC_TIME, old_locale);
-    }
+    else if (size > 0)
+        buffer[0] = '\0';
 }
 
 int get_network_stats(const char* interface, NetworkStats* stats) 

@@ -151,8 +151,11 @@ void red_preparar_cabecera(lv_ui *ui)
         lv_obj_add_flag(ui->Main_Logo_Img, LV_OBJ_FLAG_HIDDEN);
     if (ui->Main_Clock_Label)
         lv_obj_add_flag(ui->Main_Clock_Label, LV_OBJ_FLAG_HIDDEN);
-    if (ui->Main_Date_Label)
+    if (ui->Main_Date_Label) {
         lv_label_set_long_mode(ui->Main_Date_Label, LV_LABEL_LONG_CLIP);
+        // Hasta que update.c escriba la IP, vacía (la plantilla trae una fecha).
+        lv_label_set_text(ui->Main_Date_Label, "");
+    }
     red_ajustar_ip(ui);
 }
 
