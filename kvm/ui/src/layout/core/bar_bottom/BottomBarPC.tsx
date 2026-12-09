@@ -4,6 +4,7 @@ import Keyboard2SVG from "@assets/second/keyboard2.svg?react";
 import MouseSVG from "@assets/second/mouse.svg?react";
 import VideoSVG from "@assets/second/vedio.svg?react";
 import MediaSVG from "@assets/second/media.svg?react";
+import NetworkSVG from "@assets/second/network.svg?react";
 import HdmlSVG from "@assets/second/hdml.svg?react";
 import Hdml2SVG from "@assets/second/hdml2.svg?react";
 import UsbSVG from "@assets/second/usb.svg?react";
@@ -54,6 +55,7 @@ export default function BottomBarPC() {
   const toggleSidebarView = useUiStore(state => state.toggleSidebarView);
   const showPressedKeys = useSettingsStore(state => state.showPressedKeys);
   const forceHttp = useSettingsStore(state => state.forceHttp);
+  const [sharedNetwork, setSharedNetwork] = useState<{ enabled: boolean; working: boolean } | null>(null);
   const sidebarView = useUiStore(state => state.sidebarView);
   const peerConnectionState = useRTCStore(state => state.peerConnectionState);
   const tailScaleConnectionState = useVpnStore(state => state.tailScaleConnectionState);
@@ -100,6 +102,26 @@ export default function BottomBarPC() {
       setHostname(data.hostname);
     });
   }, [send]);
+
+  // Red compartida por USB con el equipo conectado (usbnet.sh en el KVM).
+  // Sin respuesta (kvm_app sin esta función) el botón no se enseña.
+  const refreshSharedNetwork = () => {
+    send("getSharedNetwork", {}, resp => {
+      if ("error" in resp) return;
+      setSharedNetwork(resp.result as { enabled: boolean; working: boolean });
+    });
+  };
+  useEffect(refreshSharedNetwork, [send]);
+  useInterval(refreshSharedNetwork, 3000);
+  const toggleSharedNetwork = () => {
+    if (!sharedNetwork) return;
+    send("setSharedNetwork", { enabled: !sharedNetwork.enabled }, resp => {
+      if ("error" in resp) return;
+      // usbnet.sh aplica el cambio en su siguiente vuelta (cada 2 s)
+      setSharedNetwork({ enabled: !sharedNetwork.enabled, working: false });
+      setTimeout(refreshSharedNetwork, 2500);
+    });
+  };
 
   return (
     <div className={`${dark_bg2_style} border-t border-t-slate-800/30 text-slate-800 dark:border-t-slate-300/20 dark:text-white`}>
@@ -235,6 +257,37 @@ export default function BottomBarPC() {
           </AntdButton>
           <div style={{ width: "1px", height: "100%" }}
                className={"bg-[rgba(229,229,229,1)] dark:bg-[rgba(56,56,56,1)]"} />
+          {sharedNetwork && (
+            <>
+              <AntdButton
+                type={"text"}
+                size={"small"}
+                icon={<NetworkSVG fontSize={16} />}
+                onClick={toggleSharedNetwork}
+                title={
+                  !sharedNetwork.enabled
+                    ? $at("Shared network disabled. Click to enable it.")
+                    : sharedNetwork.working
+                      ? $at("Shared network working. Click to disable it.")
+                      : $at("Shared network enabled but not working. Click to disable it.")
+                }
+                style={{
+                  height: "24px",
+                  borderRadius: 0,
+                  fontSize: "12px",
+                  color: !sharedNetwork.enabled
+                    ? "inherit"
+                    : sharedNetwork.working
+                      ? "rgba(0, 205, 27, 1)"
+                      : "rgba(255, 77, 79, 1)",
+                }}
+              >
+                {$at("Shared Network")}
+              </AntdButton>
+              <div style={{ width: "1px", height: "100%" }}
+                   className={"bg-[rgba(229,229,229,1)] dark:bg-[rgba(56,56,56,1)]"} />
+            </>
+          )}
           <AntdButton
             icon={<VideoSVG fontSize={16} />}
             type={"text"}

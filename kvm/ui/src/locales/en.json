@@ -571,5 +571,9 @@
   "65f1314580": "Confirm your password",
   "af21497286": "Set Password",
   "c3f88872d6": "This password will be used to secure your device data and protect against unauthorized access.",
-  "06a7b3bf6e": "All data remains on your local device."
+  "06a7b3bf6e": "All data remains on your local device.",
+  "c4d1ca44ef": "Shared Network",
+  "4d73327518": "Shared network disabled. Click to enable it.",
+  "7291972d5d": "Shared network working. Click to disable it.",
+  "1efa6bf765": "Shared network enabled but not working. Click to disable it."
 }

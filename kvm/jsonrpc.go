@@ -1394,6 +1394,8 @@ var rpcHandlers = map[string]RPCHandler{
 	"mountWithSDStorage":        {Func: rpcMountWithSDStorageRemembered, Params: []string{"filename", "mode"}},
 	"setAutoMountSystemInfo":    {Func: rpcSetAutoMountSystemInfo, Params: []string{"enabled"}},
 	"getAutoMountSystemInfo":    {Func: rpcGetAutoMountSystemInfo},
+	"getSharedNetwork":          {Func: rpcGetSharedNetwork},
+	"setSharedNetwork":          {Func: rpcSetSharedNetwork, Params: []string{"enabled"}},
 	"confirmOtherSession":       {Func: rpcConfirmOtherSession},
 	"listStorageFiles":          {Func: rpcListStorageFiles},
 	"deleteStorageFile":         {Func: rpcDeleteStorageFile, Params: []string{"filename"}},
