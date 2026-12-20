@@ -58,6 +58,8 @@ Sale en `kvm_display/build/bin/kvm_display`.
 
 ## Instalar
 
+Los dos programas ya compilados están en [Releases](https://github.com/JavierFeFe/luckfox-picokvm-mod/releases), con sus huellas SHA-256. Si los descargas, en las órdenes de abajo usa esos ficheros en lugar de `kvm/bin/kvm_app` y `kvm_display/build/bin/kvm_display`.
+
 Con SSH activado en el KVM. Cambia `IP_DEL_KVM` por la suya y **guarda antes los originales**:
 
 ```bash
