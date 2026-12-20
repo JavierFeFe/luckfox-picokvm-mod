@@ -1,0 +1,25 @@
+#!/bin/sh
+# Pantalla recompilada con la red compartida (IP en grande y casilla «RED»):
+# github.com/luckfox-eng29/kvm_display commit c9fdae1, con los
+# cambios de este repositorio (carpeta kvm_display).
+# S20updatedata, justo antes, copia /usr/bin/kvm_display encima del de
+# /userdata porque no coinciden. Aquí se pone el recompilado, pero SOLO si el
+# del firmware es exactamente aquel sobre el que se hizo (su md5 en ORIG_MD5):
+# tras una actualización del firmware se deja el oficial nuevo y se anota.
+# Puesto a mano: una actualización del firmware lo borra.
+B=/userdata/picokvm/bin/kvm_display
+NUEVO=/userdata/picokvm/kvm_display-red
+ORIG_MD5=/userdata/picokvm/kvm_display-orig.md5
+LOG=/userdata/picokvm/kvm_display-red.log
+case "$1" in
+	start)
+		[ -f "$NUEVO" ] && [ -f "$ORIG_MD5" ] || exit 0
+		if [ "$(md5sum /usr/bin/kvm_display | cut -d' ' -f1)" != "$(cat $ORIG_MD5)" ]; then
+			echo "$(date '+%F %T') kvm_display del firmware cambiado: se deja el oficial" >>$LOG
+			exit 0
+		fi
+		cmp -s "$NUEVO" "$B" && exit 0
+		cp -p "$NUEVO" "$B.tmp" && chmod 755 "$B.tmp" && mv "$B.tmp" "$B"
+		;;
+esac
+exit 0

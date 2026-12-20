@@ -1,0 +1,13 @@
+#!/bin/sh
+# Red por USB para el equipo conectado (ver /userdata/usbnet.sh).
+# Puesto a mano: una actualización del firmware del PicoKVM lo borra.
+case "$1" in
+	start)
+		[ -x /userdata/usbnet.sh ] && setsid /userdata/usbnet.sh </dev/null >/dev/null 2>&1 &
+		;;
+	stop)
+		[ -f /tmp/usbnet.pid ] && kill "$(cat /tmp/usbnet.pid)" 2>/dev/null
+		[ -f /tmp/udhcpd.pid ] && kill "$(cat /tmp/udhcpd.pid)" 2>/dev/null
+		;;
+esac
+exit 0
