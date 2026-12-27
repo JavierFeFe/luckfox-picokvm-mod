@@ -8,6 +8,7 @@ case "$1" in
 	stop)
 		[ -f /tmp/usbnet.pid ] && kill "$(cat /tmp/usbnet.pid)" 2>/dev/null
 		[ -f /tmp/udhcpd.pid ] && kill "$(cat /tmp/udhcpd.pid)" 2>/dev/null
+		killall puente 2>/dev/null
 		;;
 esac
 exit 0

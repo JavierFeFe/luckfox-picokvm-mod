@@ -7,6 +7,11 @@
 # encima: 172.30.30.1/24 en el lado del KVM, DHCP para el equipo (siempre la
 # .2 para Linux) y NAT hacia eth0, más el corte a mano desde la pantalla.
 #
+# Con la marca MODO_PUENTE, el equipo es uno más de la red local: el router le
+# da la IP (la pide /userdata/bin/puente) y el KVM contesta por él (proxy ARP; su
+# kernel no trae puentes de red). La 172.30.30.1 y el NAT se quedan en los dos
+# modos: por ahí se instala (preseed) y se llega si el router no da IP.
+#
 # Historia (2026-12-08): antes este script añadía la NCM por su cuenta
 # reconectando el USB, y kvm_app, que rehace el USB entero cuando quiere y
 # borra lo que no es suyo, entraba en bucles. Con la NCM dentro de kvm_app
@@ -24,8 +29,51 @@ red() {
 	echo 1 >/proc/sys/net/ipv4/ip_forward
 	iptables -t nat -C POSTROUTING -s 172.30.30.0/24 -o eth0 -j MASQUERADE 2>/dev/null ||
 		iptables -t nat -A POSTROUTING -s 172.30.30.0/24 -o eth0 -j MASQUERADE
-	dhcp "$IF"
+	if [ -e $MODO_PUENTE ] && [ -x $PUENTE ]; then
+		puente_on "$IF"
+	else
+		puente_off "$IF"
+		dhcp "$IF"
+	fi
+	alias_equipo
 	lan "$IF"
+}
+
+MODO_PUENTE=/userdata/lan-puente.on
+PUENTE=/userdata/bin/puente
+poner() { [ "$(cat "$2")" = "$1" ] || echo "$1" >"$2"; }
+puente_on() {
+	if [ -f /tmp/udhcpd.pid ]; then # un solo servidor de DHCP en usb0
+		kill "$(cat /tmp/udhcpd.pid)" 2>/dev/null
+		rm -f /tmp/udhcpd.pid
+	fi
+	for i in eth0 "$1"; do
+		poner 1 /proc/sys/net/ipv4/conf/$i/proxy_arp
+		poner 0 /proc/sys/net/ipv4/neigh/$i/proxy_delay
+	done
+	pidof puente >/dev/null || {
+		setsid $PUENTE </dev/null >/dev/null 2>&1 &
+		log "modo puente en $1"
+	}
+}
+puente_off() {
+	pidof puente >/dev/null && {
+		killall puente
+		log "modo puente desactivado"
+	}
+	for i in eth0 "$1"; do poner 0 /proc/sys/net/ipv4/conf/$i/proxy_arp; done
+}
+
+# En modo puente, la 172.30.30.2 del equipo sigue valiendo DESDE el KVM (los
+# alias de SSH que saltan por él): se traduce a la IP que tenga.
+ALIAS=
+alias_equipo() {
+	ip=$(cat /tmp/puente.ip 2>/dev/null)
+	[ "$ip" = "$ALIAS" ] && return
+	[ -n "$ALIAS" ] && iptables -t nat -D OUTPUT -d 172.30.30.2 -j DNAT --to-destination "$ALIAS"
+	[ -n "$ip" ] && iptables -t nat -A OUTPUT -d 172.30.30.2 -j DNAT --to-destination "$ip"
+	ALIAS=$ip
+	log "IP del equipo en la red local: ${ip:-ninguna}"
 }
 
 # Red compartida cortada a mano (FLAG, que crean o borran la casilla RED
@@ -47,7 +95,8 @@ lan() {
 # (el busybox del firmware no lo trae). Rango y no una sola IP: el mismo
 # equipo pide con otra MAC según el sistema (Windows ignora host_addr y Linux
 # no), y una sola dirección queda reservada al primero durante la concesión.
-# Linux (la MAC host_addr fija de kvm_app) recibe siempre la .2.
+# Linux (la MAC host_addr, que kvm_app saca del número de serie) recibe
+# siempre la .2.
 BB=/userdata/bin/busybox-debian
 dhcp() {
 	[ -x $BB ] || return 0
@@ -63,7 +112,7 @@ option subnet 255.255.255.0
 option router 172.30.30.1
 option dns 1.1.1.1 9.9.9.9
 option lease 86400
-static_lease 02:4b:56:4d:00:02 172.30.30.2
+static_lease $(tr -d '\0' <"$F/host_addr") 172.30.30.2
 EOF
 	touch /tmp/udhcpd.leases
 	$BB udhcpd /tmp/udhcpd.conf && log "udhcpd en $1"
@@ -73,6 +122,8 @@ EOF
 PIDF=/tmp/usbnet.pid
 if [ -f $PIDF ] && kill -0 "$(cat $PIDF)" 2>/dev/null; then exit 0; fi
 echo $$ >$PIDF
+# El alias de una copia anterior del script.
+iptables -t nat -S OUTPUT | sed -n 's/^-A \(.* 172.30.30.2\/32 .*DNAT.*\)/-D \1/p' | while read -r regla; do iptables -t nat $regla; done
 
 avisado=0
 while :; do
