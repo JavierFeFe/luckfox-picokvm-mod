@@ -23,6 +23,9 @@ LV_FONT_DECLARE(lv_font_Alatsi_Regular_42)
  * /userdata/usbnet.sh (iptables -I FORWARD -i usb0 -j DROP). */
 #define FLAG "/userdata/lan-virtual.off"
 #define PUENTE_IP "/tmp/puente.ip"
+/* Lo que dice el equipo al pedir la IP: lo escribe `puente` o, sin el modo
+ * puente, usbnet.sh. */
+#define EQUIPO_NOMBRE "/tmp/equipo.nombre"
 
 /* Verde: funciona. Rojo: activada pero sin enlace USB con el equipo o sin
  * cable en el KVM. Sin fondo (el de las casillas inactivas de HDMI y USB):
@@ -100,6 +103,19 @@ bool red_ip_equipo(char *ip, size_t tam)
     }
     fclose(f);
     return hay;
+}
+
+/* Cómo se llama el equipo, o «Equipo» si no lo ha dicho (la BIOS no lo dice). */
+static void nombre_equipo(char *nombre, size_t tam)
+{
+    snprintf(nombre, tam, "Equipo");
+    FILE *f = fopen(EQUIPO_NOMBRE, "r");
+    if (!f)
+        return;
+    char leido[64];
+    if (fscanf(f, "%63s", leido) == 1)
+        snprintf(nombre, tam, "%s", leido);
+    fclose(f);
 }
 
 static bool activada_a_mano(void)
@@ -213,18 +229,27 @@ void red_preparar_cabecera(lv_ui *ui)
         lv_label_set_text(ui->Main_Date_Label, RED_SIN_IP);
     }
     ui->Main_Equipo_Titulo = linea_equipo(ui, "Equipo", EQUIPO_Y, &lv_font_montserratMedium_18, 0xffffff);
+    lv_obj_set_pos(ui->Main_Equipo_Titulo, 2, EQUIPO_Y);
+    lv_obj_set_width(ui->Main_Equipo_Titulo, ANCHO_UTIL);
+    lv_label_set_long_mode(ui->Main_Equipo_Titulo, LV_LABEL_LONG_DOT);
     ui->Main_Equipo_IP = linea_equipo(ui, "", EQUIPO_Y + 24, &lv_font_montserratMedium_32, COLOR_FUNCIONA);
     red_ajustar_ip(ui);
 }
 
-/* Enseña la IP del equipo mientras se comparte la red; devuelve el alto que le
+/* Enseña el nombre y la IP del equipo mientras se comparte la red; devuelve el alto que le
  * queda a la del KVM. */
 static int pintar_equipo(lv_ui *ui)
 {
-    char ip[16];
+    static char puesto[64]; /* el texto de la etiqueta no vale: lleva los puntos suspensivos */
+    char ip[16], nombre[64];
     if (red_compartida_activa() && red_ip_equipo(ip, sizeof ip)) {
         if (strcmp(lv_label_get_text(ui->Main_Equipo_IP), ip) != 0)
             lv_label_set_text(ui->Main_Equipo_IP, ip);
+        nombre_equipo(nombre, sizeof nombre);
+        if (strcmp(puesto, nombre) != 0) {
+            strcpy(puesto, nombre);
+            lv_label_set_text(ui->Main_Equipo_Titulo, nombre);
+        }
         lv_obj_clear_flag(ui->Main_Equipo_Titulo, LV_OBJ_FLAG_HIDDEN);
         lv_obj_clear_flag(ui->Main_Equipo_IP, LV_OBJ_FLAG_HIDDEN);
         return EQUIPO_Y;

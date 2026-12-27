@@ -18,7 +18,7 @@ No es un firmware completo: es la app web (`kvm_app`), el programa de la pantall
 **Pantalla (`kvm_display/`)**, sobre [luckfox-eng29/kvm_display](https://github.com/luckfox-eng29/kvm_display) `c9fdae1`:
 
 - La IP en grande y tres casillas iguales: HDMI, USB y RED. Tocar RED activa o corta la red compartida.
-- Debajo de la IP del KVM, la del equipo conectado, mientras la red compartida funciona.
+- Debajo de la IP del KVM, el nombre y la IP del equipo conectado, mientras la red compartida funciona. El nombre es el que da el equipo al pedir la IP (opción 12 de DHCP); si no lo da, sale «Equipo».
 - Táctil calibrado: el sensor estiraba la X y los toques en las casillas de los lados caían fuera.
 
 **Modo puente (`puente/`)**: el equipo conectado recibe la IP del router y se ve desde toda la red local, en lugar de quedar detrás del NAT del KVM. Es opcional; ver [Modo puente](#modo-puente).
@@ -30,7 +30,7 @@ El primer commit de cada carpeta es la copia original sin cambios; los siguiente
 | Fichero | Va en | Qué hace |
 |---|---|---|
 | `scripts/usbnet.sh` | `/userdata/usbnet.sh` | Red compartida: IP 172.30.30.1, NAT hacia `eth0` y DHCP para el equipo conectado. Los DNS que reparte están en el propio fichero |
-| `puente/puente.c` (compilado) | `/userdata/bin/puente` | Modo puente: pasa el DHCP entre el equipo y el router |
+| `puente/puente.c` (compilado) | `/userdata/bin/puente` | Modo puente: pasa el DHCP entre el equipo y el router, y apunta cómo se llama el equipo |
 | `scripts/S99usbnet` | `/etc/init.d/S99usbnet` | Lanza `usbnet.sh` al arrancar |
 | `scripts/S20zpantalla` | `/etc/init.d/S20zpantalla` | Pone la pantalla modificada en cada arranque, solo si la del firmware es la original conocida |
 | `scripts/montar-iso.sh` | `/userdata/montar-iso.sh` | Monta o expulsa una imagen desde SSH |

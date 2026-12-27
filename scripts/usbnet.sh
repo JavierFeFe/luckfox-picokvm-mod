@@ -34,6 +34,7 @@ red() {
 	else
 		puente_off "$IF"
 		dhcp "$IF"
+		nombre_dhcp "$IF"
 	fi
 	alias_equipo
 	lan "$IF"
@@ -41,8 +42,10 @@ red() {
 
 MODO_PUENTE=/userdata/lan-puente.on
 PUENTE=/userdata/bin/puente
+NOMBRE=/tmp/equipo.nombre # para la pantalla; en modo puente lo escribe `puente`
 poner() { [ "$(cat "$2")" = "$1" ] || echo "$1" >"$2"; }
 puente_on() {
+	VISTO=-
 	if [ -f /tmp/udhcpd.pid ]; then # un solo servidor de DHCP en usb0
 		kill "$(cat /tmp/udhcpd.pid)" 2>/dev/null
 		rm -f /tmp/udhcpd.pid
@@ -116,6 +119,21 @@ static_lease $(tr -d '\0' <"$F/host_addr") 172.30.30.2
 EOF
 	touch /tmp/udhcpd.leases
 	$BB udhcpd /tmp/udhcpd.conf && log "udhcpd en $1"
+}
+
+# Cómo se llama el equipo: lo dice al pedir la IP y udhcpd lo guarda con su
+# concesión (USR1 le hace escribir el fichero). Solo se mira al cambiar la IP.
+VISTO=-
+nombre_dhcp() {
+	ip=$(awk -v i="$1" '$6 == i && $3 != "0x0" { print $1; exit }' /proc/net/arp)
+	[ "$ip" = "$VISTO" ] && return
+	VISTO=$ip
+	n=
+	if [ -n "$ip" ] && kill -USR1 "$(cat /tmp/udhcpd.pid)" 2>/dev/null; then
+		sleep 1
+		n=$($BB dumpleases -f /tmp/udhcpd.leases | awk -v ip="$ip" '$2 == ip { print substr($0, 35, 20) }' | cut -d. -f1 | tr -cd 'A-Za-z0-9_-')
+	fi
+	if [ -n "$n" ]; then echo "$n" >$NOMBRE; else rm -f $NOMBRE; fi
 }
 
 # Una sola copia vigilando.

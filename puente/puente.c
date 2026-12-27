@@ -6,7 +6,9 @@
  * que llega. Este programa pone lo que falta:
  *   - pasa el DHCP entre usb0 y eth0, para que la IP la dé el router;
  *   - mantiene la ruta de esa IP hacia usb0 y la escribe en FICHERO_IP, de
- *     donde la leen la pantalla y usbnet.sh.
+ *     donde la leen la pantalla y usbnet.sh;
+ *   - apunta en FICHERO_NOMBRE cómo se llama el equipo (lo dice al pedir la IP),
+ *     para la pantalla.
  * proxy_arp e ip_forward los activa usbnet.sh.
  *
  * Al router se le pide con la marca de difusión y sin declararse relay
@@ -34,6 +36,7 @@
 #define LAN "eth0"
 #define USB "usb0"
 #define FICHERO_IP "/tmp/puente.ip"
+#define FICHERO_NOMBRE "/tmp/equipo.nombre"
 
 /* Cabecera BOOTP: posiciones y tamaños (RFC 2131). */
 enum { OP = 0, HLEN = 2, XID = 4, FLAGS = 10, YIADDR = 16, CHADDR = 28, COOKIE = 236, OPCIONES = 240 };
@@ -69,22 +72,63 @@ static void difundir(int s, int puerto, const unsigned char *p, size_t n)
         sendto(s, p, n, 0, (void *)&a, sizeof a);
 }
 
-/* Tipo de mensaje DHCP (opción 53); 0 si no es DHCP. */
-static int tipo_dhcp(const unsigned char *p, size_t n)
+/* Datos de una opción DHCP y su tamaño en `tam`; NULL si no la trae o no cabe. */
+static const unsigned char *opcion(const unsigned char *p, size_t n, int cual, size_t *tam)
 {
     static const unsigned char magia[4] = {99, 130, 83, 99};
     if (n < OPCIONES || memcmp(p + COOKIE, magia, 4))
-        return 0;
+        return NULL;
     for (size_t i = OPCIONES; i + 1 < n && p[i] != 255;) {
         if (p[i] == 0) {
             i++;
             continue;
         }
-        if (p[i] == 53 && i + 2 < n)
-            return p[i + 2];
+        if (p[i] == cual && p[i + 1] && i + 2 + p[i + 1] <= n) {
+            *tam = p[i + 1];
+            return p + i + 2;
+        }
         i += 2 + p[i + 1];
     }
-    return 0;
+    return NULL;
+}
+
+/* Tipo de mensaje DHCP (opción 53); 0 si no es DHCP. */
+static int tipo_dhcp(const unsigned char *p, size_t n)
+{
+    size_t t;
+    const unsigned char *o = opcion(p, n, 53, &t);
+    return o ? *o : 0;
+}
+
+static void escribir(const char *fichero, const char *texto)
+{
+    char tmp[64];
+    snprintf(tmp, sizeof tmp, "%s.tmp", fichero);
+    FILE *f = fopen(tmp, "w");
+    if (f) {
+        fprintf(f, "%s\n", texto);
+        fclose(f);
+        rename(tmp, fichero);
+    }
+}
+
+/* El nombre del equipo (opción 12), sin el dominio. Lo escribe el equipo: solo
+ * pasan letras sin acento, cifras, guiones y guiones bajos. Quien no lo dice
+ * (la BIOS al arrancar por red) borra el anterior, que podría ser de otro. */
+static void apuntar_nombre(const unsigned char *p, size_t n)
+{
+    char nombre[64];
+    size_t t = 0, k = 0;
+    const unsigned char *o = opcion(p, n, 12, &t);
+    for (size_t i = 0; i < t && o[i] != '.' && k < sizeof nombre - 1; i++)
+        if ((o[i] >= 'a' && o[i] <= 'z') || (o[i] >= 'A' && o[i] <= 'Z') || (o[i] >= '0' && o[i] <= '9') ||
+            o[i] == '-' || o[i] == '_')
+            nombre[k++] = o[i];
+    nombre[k] = 0;
+    if (k)
+        escribir(FICHERO_NOMBRE, nombre);
+    else
+        unlink(FICHERO_NOMBRE);
 }
 
 static in_addr_t dato_if(const char *dev, unsigned long que)
@@ -153,12 +197,7 @@ static void fijar(in_addr_t ip)
         return;
     }
     ruta(SIOCADDRT, ip);
-    FILE *f = fopen(FICHERO_IP ".tmp", "w");
-    if (f) {
-        fprintf(f, "%s\n", inet_ntoa((struct in_addr){ip}));
-        fclose(f);
-        rename(FICHERO_IP ".tmp", FICHERO_IP);
-    }
+    escribir(FICHERO_IP, inet_ntoa((struct in_addr){ip}));
 }
 
 /* Un equipo que ya tenía su IP (o la lleva fija) no pide DHCP: se le conoce
@@ -195,9 +234,10 @@ static void revisar(void)
         s_lan = l ? abrir(LAN, 68) : -1;
         idx_lan = l;
     }
-    if (!u || !con_enlace(USB))
+    if (!u || !con_enlace(USB)) {
         fijar(0);
-    else
+        unlink(FICHERO_NOMBRE); /* el siguiente puede ser otro equipo */
+    } else
         fijar(ip_equipo && admisible(ip_equipo) ? ip_equipo : vecino());
 }
 
@@ -261,6 +301,7 @@ int main(int argc, char **argv)
             ssize_t n = recv(s_usb, p, sizeof p, MSG_DONTWAIT);
             if (n >= OPCIONES && p[OP] == 1 && p[HLEN] == 6 && tipo_dhcp(p, n)) {
                 memcpy(mac_equipo, p + CHADDR, 6);
+                apuntar_nombre(p, n);
                 p[FLAGS] |= 0x80;
                 difundir(s_lan, 67, p, n);
             } else if (n < 0 && errno != EAGAIN) {
