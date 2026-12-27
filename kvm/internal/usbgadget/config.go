@@ -87,17 +87,15 @@ var defaultGadgetConfig = map[string]gadgetConfigItem{
 	// Red por USB (NCM): el equipo conectado ve una tarjeta de red y el KVM
 	// la comparte por NAT (lo monta /userdata/usbnet.sh: IP, DHCP, NAT).
 	// Va la última para no cambiar el orden de las interfaces de los demás.
-	// MAC fijas (administradas localmente) para que el equipo no vea una
-	// tarjeta nueva en cada arranque: Linux nombra la interfaz por la MAC
-	// (enx024b564d0002) y el DHCP del KVM le reserva 172.30.30.2.
+	// MAC propias de cada KVM y siempre las mismas: ver mac_red.go.
 	"network": {
 		order:      5000,
 		device:     "ncm.usb0",
 		path:       []string{"functions", "ncm.usb0"},
 		configPath: []string{"ncm.usb0"},
 		attrs: gadgetAttributes{
-			"host_addr": "02:4b:56:4d:00:02",
-			"dev_addr":  "02:4b:56:4d:00:01",
+			"host_addr": macRedEquipo,
+			"dev_addr":  macRedKVM,
 		},
 	},
 }
