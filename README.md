@@ -35,6 +35,7 @@ El primer commit de cada carpeta es la copia original sin cambios; los siguiente
 | `scripts/S20zpantalla` | `/etc/init.d/S20zpantalla` | Pone la pantalla modificada en cada arranque, solo si la del firmware es la original conocida |
 | `scripts/montar-iso.sh` | `/userdata/montar-iso.sh` | Monta o expulsa una imagen desde SSH |
 | `scripts/captura.sh` | `/userdata/captura.sh` | Foto de la pantalla del equipo, en PNG: `ssh root@IP_DEL_KVM /userdata/captura.sh > pantalla.png`. No necesita la web ni corta a quien la esté viendo (necesita la app `red7`). Probada con H.264; con H.265, sin probar |
+| `scripts/raton.sh` | `/userdata/raton.sh` | Mueve el ratón del equipo y pulsa, en los píxeles de la foto: `raton.sh clic 960 540`. También doble clic, botón derecho, arrastrar y rueda |
 | `scripts/teclear.sh` | `/userdata/teclear.sh` | Teclea en el equipo conectado, con distribución española |
 | `scripts/teclear-us.sh` | `/userdata/teclear-us.sh` | Lo mismo con distribución estadounidense, para la BIOS y GRUB |
 
