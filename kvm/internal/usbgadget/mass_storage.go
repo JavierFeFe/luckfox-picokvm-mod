@@ -6,7 +6,9 @@ var massStorageBaseConfig = gadgetConfigItem{
 	path:       []string{"functions", "mass_storage.usb0"},
 	configPath: []string{"mass_storage.usb0"},
 	attrs: gadgetAttributes{
-		"stall": "1",
+		// Con "1", el controlador USB del KVM pierde a veces la respuesta al bloqueo
+		// y el equipo reinicia el USB entero: se cae también la red compartida.
+		"stall": "0",
 	},
 }
 

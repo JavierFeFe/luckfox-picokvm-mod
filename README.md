@@ -45,7 +45,7 @@ El primer commit de cada carpeta es la copia original sin cambios; los siguiente
 
 ```bash
 cd kvm/ui && npm ci && npm run build:device
-cd .. && GOTOOLCHAIN=local make build_dev VERSION_DEV=0.1.2+red5
+cd .. && GOTOOLCHAIN=local make build_dev VERSION_DEV=0.1.2+red6
 ```
 
 Sale en `kvm/bin/kvm_app`.
@@ -104,7 +104,7 @@ El equipo tiene que volver a pedir la IP: reiniciándolo, o con `ip link set usb
 
 ## Trampas conocidas
 
-- **La red USB se cae cuando Linux consulta el CD virtual vacío.** El equipo conectado reinicia el dispositivo USB entero. Se evita en ese equipo con `options usb-storage quirks=1d6b:0104:i` en `/etc/modprobe.d/` y `update-initramfs -u`; la BIOS sigue pudiendo arrancar desde una imagen del KVM.
+- **La red USB se cae cuando Linux consulta el CD virtual vacío** (corregido en `red6`). Con `stall=1` en `mass_storage`, el KVM deja a veces de contestar y el equipo conectado reinicia el dispositivo USB entero; con `stall=0` no pasa. Con una versión anterior se evita en el equipo con `options usb-storage quirks=1d6b:0104:i` en `/etc/modprobe.d/` y `update-initramfs -u`; la BIOS sigue pudiendo arrancar desde una imagen del KVM.
 - **No reiniciar `sshd` desde una sesión SSH**: la parada corta la conexión y el arranque no llega.
 - **Casillas HDMI y USB en gris** tras relanzar la pantalla a mano: se arregla abriendo la web o reiniciando.
 
