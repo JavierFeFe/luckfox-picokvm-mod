@@ -1,6 +1,7 @@
 #include "red.h"
 
 #include <net/if.h>
+#include <net/if_arp.h>
 #include <netinet/in.h>
 #include <stdio.h>
 #include <string.h>
@@ -15,10 +16,13 @@ LV_FONT_DECLARE(lv_font_Alatsi_Regular_42)
 /* Franja de arriba de la pantalla principal (las casillas empiezan en y=133). */
 #define FRANJA_ALTO 128
 #define ANCHO_UTIL 236
+/* Donde empieza lo del equipo conectado, cuando se enseña. */
+#define EQUIPO_Y 64
 
 /* Corte a mano: existe mientras la red compartida está cortada. Lo aplica
  * /userdata/usbnet.sh (iptables -I FORWARD -i usb0 -j DROP). */
 #define FLAG "/userdata/lan-virtual.off"
+#define PUENTE_IP "/tmp/puente.ip"
 
 /* Verde: funciona. Rojo: activada pero sin enlace USB con el equipo o sin
  * cable en el KVM. Sin fondo (el de las casillas inactivas de HDMI y USB):
@@ -63,6 +67,39 @@ static bool con_enlace(const char *nombre)
     int ok = ioctl(fd, SIOCGIFFLAGS, &r) == 0;
     close(fd);
     return ok && (r.ifr_flags & (IFF_UP | IFF_RUNNING)) == (IFF_UP | IFF_RUNNING);
+}
+
+/* La IP que usa el equipo, de la tabla de vecinos de usb0. No de las
+ * concesiones de udhcpd: su fichero solo se escribe cada dos horas. Al caer el
+ * enlace USB el kernel borra los vecinos, así que no queda la de otro equipo.
+ * En modo puente manda la que da el router (PUENTE_IP, del programa `puente`):
+ * en la tabla puede quedar además la 172.30.30.x de antes. */
+bool red_ip_equipo(char *ip, size_t tam)
+{
+    FILE *f = fopen(PUENTE_IP, "r");
+    if (f) {
+        char formato[8];
+        snprintf(formato, sizeof formato, "%%%zus", tam - 1);
+        bool leida = fscanf(f, formato, ip) == 1;
+        fclose(f);
+        if (leida)
+            return true;
+    }
+    f = fopen("/proc/net/arp", "r");
+    if (!f)
+        return false;
+    char linea[160], dir[16], dev[16];
+    unsigned int estado;
+    bool hay = false;
+    while (!hay && fgets(linea, sizeof linea, f)) {
+        if (sscanf(linea, "%15s %*s %x %*s %*s %15s", dir, &estado, dev) == 3 &&
+            (estado & ATF_COM) && strcmp(dev, "usb0") == 0) {
+            snprintf(ip, tam, "%s", dir);
+            hay = true;
+        }
+    }
+    fclose(f);
+    return hay;
 }
 
 static bool activada_a_mano(void)
@@ -147,7 +184,21 @@ void red_crear_casilla(lv_ui *ui, int x, int y, int ancho, int alto)
     red_pintar(ui);
 }
 
-/* Arriba, solo la IP de eth0 (la escribe update.c en Main_Date_Label), con la
+static lv_obj_t *linea_equipo(lv_ui *ui, const char *texto, int y, const lv_font_t *fuente, uint32_t color)
+{
+    lv_obj_t *l = lv_label_create(ui->Main);
+    lv_label_set_text(l, texto);
+    lv_label_set_long_mode(l, LV_LABEL_LONG_CLIP);
+    lv_obj_set_pos(l, 0, y);
+    lv_obj_set_size(l, 240, lv_font_get_line_height(fuente));
+    lv_obj_set_style_text_font(l, fuente, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_color(l, lv_color_hex(color), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_add_flag(l, LV_OBJ_FLAG_HIDDEN);
+    return l;
+}
+
+/* Arriba, la IP de eth0 (la escribe update.c en Main_Date_Label), con la
  * fuente más grande en la que quepa: Abel 48, Alatsi 42, Montserrat 32 o 18. El
  * logo y la línea grande de la hora se ocultan. */
 void red_preparar_cabecera(lv_ui *ui)
@@ -161,7 +212,26 @@ void red_preparar_cabecera(lv_ui *ui)
         // Hasta que update.c escriba la IP (la plantilla trae una fecha).
         lv_label_set_text(ui->Main_Date_Label, RED_SIN_IP);
     }
+    ui->Main_Equipo_Titulo = linea_equipo(ui, "Equipo", EQUIPO_Y, &lv_font_montserratMedium_18, 0xffffff);
+    ui->Main_Equipo_IP = linea_equipo(ui, "", EQUIPO_Y + 24, &lv_font_montserratMedium_32, COLOR_FUNCIONA);
     red_ajustar_ip(ui);
+}
+
+/* Enseña la IP del equipo mientras se comparte la red; devuelve el alto que le
+ * queda a la del KVM. */
+static int pintar_equipo(lv_ui *ui)
+{
+    char ip[16];
+    if (red_compartida_activa() && red_ip_equipo(ip, sizeof ip)) {
+        if (strcmp(lv_label_get_text(ui->Main_Equipo_IP), ip) != 0)
+            lv_label_set_text(ui->Main_Equipo_IP, ip);
+        lv_obj_clear_flag(ui->Main_Equipo_Titulo, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_clear_flag(ui->Main_Equipo_IP, LV_OBJ_FLAG_HIDDEN);
+        return EQUIPO_Y;
+    }
+    lv_obj_add_flag(ui->Main_Equipo_Titulo, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_add_flag(ui->Main_Equipo_IP, LV_OBJ_FLAG_HIDDEN);
+    return FRANJA_ALTO;
 }
 
 void red_ajustar_ip(lv_ui *ui)
@@ -186,6 +256,6 @@ void red_ajustar_ip(lv_ui *ui)
     lv_txt_get_size(&t, texto, f, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
     if (lv_obj_get_style_text_font(l, LV_PART_MAIN) != f)
         lv_obj_set_style_text_font(l, f, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_pos(l, 0, (FRANJA_ALTO - t.y) / 2);
+    lv_obj_set_pos(l, 0, (pintar_equipo(ui) - t.y) / 2);
     lv_obj_set_size(l, 240, t.y);
 }

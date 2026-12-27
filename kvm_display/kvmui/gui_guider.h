@@ -33,6 +33,8 @@ typedef struct
 	lv_obj_t *Main_RED_Cont;
 	lv_obj_t *Main_RED_Img;
 	lv_obj_t *Main_RED_Headline;
+	lv_obj_t *Main_Equipo_Titulo;
+	lv_obj_t *Main_Equipo_IP;
 	lv_obj_t *Monitor;
 	bool Monitor_del;
 	lv_obj_t *Monitor_CPU_Used_Cont;

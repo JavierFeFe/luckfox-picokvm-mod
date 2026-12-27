@@ -5,7 +5,8 @@
  * Red compartida por USB con el equipo conectado (la monta kvm_app con su
  * función NCM y /userdata/usbnet.sh con IP, DHCP y NAT).
  *
- * En la pantalla principal: arriba, la IP de eth0 en grande, y abajo una
+ * En la pantalla principal: arriba, la IP de eth0 en grande y, mientras la red
+ * compartida funciona, la que tiene el equipo conectado; y abajo una
  * tercera casilla «RED», con el estilo de HDMI y USB: verde si la red
  * compartida funciona, roja si está activada pero no funciona y sin fondo si se
  * ha desactivado a mano. Un toque en ella la desactiva o la vuelve a activar.
@@ -21,6 +22,9 @@
 /* IP de eth0; false si no tiene. */
 bool red_ip_eth0(unsigned char ip[4]);
 
+/* IP del equipo conectado por USB; false si aún no tiene. */
+bool red_ip_equipo(char *ip, size_t tam);
+
 /* Activada a mano, con enlace USB con el equipo y con cable en el KVM. */
 bool red_compartida_activa(void);
 
@@ -33,7 +37,8 @@ void red_pintar(lv_ui *ui);
 /* Arriba, solo la IP en grande: oculta el logo y la hora y prepara la línea. */
 void red_preparar_cabecera(lv_ui *ui);
 
-/* Elige la fuente más grande en la que cabe la IP y la centra (cada segundo). */
+/* Elige la fuente más grande en la que cabe la IP y la coloca, con la del equipo
+ * debajo si la hay (cada segundo). */
 void red_ajustar_ip(lv_ui *ui);
 
 #endif
