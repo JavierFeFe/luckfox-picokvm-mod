@@ -1,8 +1,8 @@
 # luckfox-picokvm-mod
 
-Modificaciones no oficiales del software del **Luckfox PicoKVM**: red compartida por USB (con NAT o como un equipo más de la red local), última imagen recordada y una pantalla principal con la IP en grande.
+Modificaciones no oficiales del software del **Luckfox PicoKVM**: red compartida por USB (el equipo conectado, como uno más de la red local o detrás del KVM), última imagen recordada y una pantalla principal con la IP en grande.
 
-*Unofficial modifications to the Luckfox PicoKVM software: USB network sharing (NAT or LAN-bridged), remembered virtual media and a reworked main screen. Documentation in Spanish.*
+*Unofficial modifications to the Luckfox PicoKVM software: USB network sharing (LAN-bridged or NAT), remembered virtual media and a reworked main screen. Documentation in Spanish.*
 
 No es un firmware completo: es la app web (`kvm_app`), el programa de la pantalla (`kvm_display`) y los scripts que los acompañan, para instalarlos sobre el firmware oficial (probado con el sistema 0.1.6 y la app 0.1.2). No tiene relación con Luckfox ni con JetKVM, y se usa bajo tu responsabilidad.
 
@@ -13,15 +13,15 @@ No es un firmware completo: es la app web (`kvm_app`), el programa de la pantall
 - Una tarjeta de red USB (NCM) como un dispositivo más de la app (`usb_devices.network`), con direcciones MAC sacadas del número de serie del procesador: distintas en cada KVM y siempre las mismas en uno dado. La app la recrea cada vez que rehace el USB.
 - Espera 3 s antes de reinicializar el USB cuando no encuentra el teclado o el ratón; antes desmontaba la imagen recién montada.
 - Recuerda la última imagen montada desde la web y la vuelve a montar al arrancar.
-- Botón «Shared Network» en la barra inferior.
+- Botón «Shared Network» en la barra inferior, para elegir cómo sale a la red el equipo conectado: Bridge, NAT o Disabled.
 
 **Pantalla (`kvm_display/`)**, sobre [luckfox-eng29/kvm_display](https://github.com/luckfox-eng29/kvm_display) `c9fdae1`:
 
-- La IP en grande y tres casillas iguales: HDMI, USB y RED. Tocar RED activa o corta la red compartida.
-- Debajo de la IP del KVM, el nombre y la IP del equipo conectado, mientras la red compartida funciona. El nombre es el que da el equipo al pedir la IP (opción 12 de DHCP); si no lo da, sale «Equipo».
+- La IP en grande y tres casillas iguales: HDMI, USB y NET. Un toque en NET activa o corta la red compartida; una pulsación larga cambia entre puente (verde) y NAT (violeta).
+- Debajo de la IP del KVM, el nombre y la IP del equipo conectado, mientras la red compartida funciona. El nombre es el que da el equipo al pedir la IP (opción 12 de DHCP); si no lo da, sale «Computer». Mientras no tiene IP, o la está cambiando, pone «Getting IP...».
 - Táctil calibrado: el sensor estiraba la X y los toques en las casillas de los lados caían fuera.
 
-**Modo puente (`puente/`)**: el equipo conectado recibe la IP del router y se ve desde toda la red local, en lugar de quedar detrás del NAT del KVM. Es opcional; ver [Modo puente](#modo-puente).
+**Modo puente (`puente/`)**: el equipo conectado recibe la IP del router y se ve desde toda la red local. Es el modo por defecto desde la `red9`; ver [Puente o NAT](#puente-o-nat).
 
 El primer commit de cada carpeta es la copia original sin cambios; los siguientes son las modificaciones.
 
@@ -29,7 +29,7 @@ El primer commit de cada carpeta es la copia original sin cambios; los siguiente
 
 | Fichero | Va en | Qué hace |
 |---|---|---|
-| `scripts/usbnet.sh` | `/userdata/usbnet.sh` | Red compartida: IP 172.30.30.1, NAT hacia `eth0` y DHCP para el equipo conectado. Los DNS que reparte están en el propio fichero |
+| `scripts/usbnet.sh` | `/userdata/usbnet.sh` | Red compartida: aplica el modo elegido (puente o NAT) y pasa a NAT si el router no da IP. En NAT, traducción hacia `eth0` y DHCP para el equipo conectado. Los DNS que reparte están en el propio fichero |
 | `puente/puente.c` (compilado) | `/userdata/bin/puente` | Modo puente: pasa el DHCP entre el equipo y el router, y apunta cómo se llama el equipo |
 | `scripts/S99usbnet` | `/etc/init.d/S99usbnet` | Lanza `usbnet.sh` al arrancar |
 | `scripts/S20zpantalla` | `/etc/init.d/S20zpantalla` | Pone la pantalla modificada en cada arranque, solo si la del firmware es la original conocida |
@@ -89,19 +89,20 @@ El MTP tiene que estar desactivado (`"mtp": false` en `usb_devices`, en `/userda
 
 **Volver atrás:** copiar `kvm_app.orig` encima de `bin/kvm_app`, borrar `S20zpantalla` y `S99usbnet` de `/etc/init.d` y reiniciar. Actualizar la app desde la web también la sustituye por la oficial, y actualizar el firmware borra los dos ficheros de `/etc/init.d`.
 
-## Modo puente
+## Puente o NAT
 
-Sin activarlo, el equipo conectado sale a la red por el NAT del KVM (172.30.30.x) y no se llega a él desde fuera. Para que sea uno más de la red local:
+| | Puente (por defecto) | NAT |
+|---|---|---|
+| Color | Verde | Violeta |
+| IP del equipo conectado | La da el router | 172.30.30.x, la da el KVM |
+| Se llega a él desde la red local | Sí | No: sale a la red por la IP del KVM |
 
-```bash
-ssh root@IP_DEL_KVM 'touch /userdata/lan-puente.on'   # y rm para volver al NAT
-```
-
-El equipo tiene que volver a pedir la IP: reiniciándolo, o con `ip link set usb0 down; sleep 3; ip link set usb0 up` en el KVM. La IP que le da el router sale en la pantalla.
-
-- **Cómo funciona**: el kernel del KVM no trae puentes de red, así que el KVM contesta por el equipo (proxy ARP) y `puente` pasa el DHCP al router. `/userdata/bin/puente --probar` pregunta al router qué IP daría, sin reservarla.
-- **Límites**: solo IPv4, y no pasa la difusión (mDNS, descubrimiento de equipos, Wake-on-LAN hacia el equipo).
-- **El equipo queda visible para toda la red local**: ponle contraseña a la web del KVM y cortafuegos al equipo.
+- **Cambiar de modo**: con «Shared Network» en la web o con una pulsación larga en NET. El KVM corta la red unos segundos para que el equipo pida otra IP, que sale en la pantalla. Lo elegido se conserva al reiniciar el KVM (`/userdata/lan-nat.on` existe si se ha elegido NAT).
+- **Paso automático a NAT**: si el equipo pide IP y el router no se la ofrece en unos 15 segundos, el KVM pasa solo a NAT. Vuelve a probar el puente cuando el equipo se reconecta o se reinicia, al reiniciar el KVM o al elegir «Bridge»; mientras el equipo está en uso no, porque le cortaría la red. Un equipo con IP fija no pide nada, así que no lo activa.
+- **Al actualizar desde la `red8` o anterior**, el KVM pasa a modo puente. La marca antigua, `/userdata/lan-puente.on`, ya no se usa.
+- **Cómo funciona el puente**: el kernel del KVM no trae puentes de red, así que el KVM contesta por el equipo (proxy ARP) y `puente` pasa el DHCP al router. `/userdata/bin/puente --probar` pregunta al router qué IP daría, sin reservarla.
+- **Límites del puente**: solo IPv4, y no pasa la difusión (mDNS, descubrimiento de equipos, Wake-on-LAN hacia el equipo).
+- **En modo puente el equipo queda visible para toda la red local**: ponle contraseña a la web del KVM y cortafuegos al equipo. Si no lo quieres, elige NAT.
 - **Probado** con un equipo con Debian y un router doméstico. Sin probar con Windows.
 
 ## Trampas conocidas

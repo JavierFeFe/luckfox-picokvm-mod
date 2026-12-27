@@ -45,6 +45,7 @@ void init_lvgl() {
     lv_indev_drv_init(&indev_drv);
     indev_drv.type = LV_INDEV_TYPE_POINTER;
     indev_drv.read_cb = evdev_read;
+    indev_drv.long_press_time = 800; // cambia el modo de la red (red.c): que no baste un toque lento
     lv_indev_drv_register(&indev_drv);
  
     setup_ui(&guider_ui);

@@ -8,7 +8,9 @@
  *   - mantiene la ruta de esa IP hacia usb0 y la escribe en FICHERO_IP, de
  *     donde la leen la pantalla y usbnet.sh;
  *   - apunta en FICHERO_NOMBRE cómo se llama el equipo (lo dice al pedir la IP),
- *     para la pantalla.
+ *     para la pantalla;
+ *   - si el router no contesta a las peticiones del equipo, crea FICHERO_AUTO y
+ *     usbnet.sh pasa al otro modo (NAT), que le da la IP desde el KVM.
  * proxy_arp e ip_forward los activa usbnet.sh.
  *
  * Al router se le pide con la marca de difusión y sin declararse relay
@@ -37,6 +39,11 @@
 #define USB "usb0"
 #define FICHERO_IP "/tmp/puente.ip"
 #define FICHERO_NOMBRE "/tmp/equipo.nombre"
+#define FICHERO_AUTO "/tmp/usbnet.auto"
+/* Tantas peticiones sin oferta del router durante tantos segundos. Un equipo pide
+ * a los 0, 4 y 12 s, y el instalador de Debian se rinde a los 25. */
+#define PETICIONES 3
+#define SEGUNDOS 15
 
 /* Cabecera BOOTP: posiciones y tamaños (RFC 2131). */
 enum { OP = 0, HLEN = 2, XID = 4, FLAGS = 10, YIADDR = 16, CHADDR = 28, COOKIE = 236, OPCIONES = 240 };
@@ -46,9 +53,19 @@ static int s_usb = -1, s_lan = -1, s_ctl = -1;
 static unsigned idx_usb, idx_lan;
 static in_addr_t ip_equipo; /* 0: no la hay */
 static unsigned char mac_equipo[6];
+static int peticiones; /* sin respuesta desde pide_desde */
+static time_t pide_desde;
 static volatile sig_atomic_t salir;
 
 static void al_salir(int n) { (void)n; salir = 1; }
+
+/* Sin la hora del reloj, que salta al ponerse en hora tras arrancar. */
+static time_t segundos(void)
+{
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return t.tv_sec;
+}
 
 static int abrir(const char *dev, int puerto)
 {
@@ -237,6 +254,7 @@ static void revisar(void)
     if (!u || !con_enlace(USB)) {
         fijar(0);
         unlink(FICHERO_NOMBRE); /* el siguiente puede ser otro equipo */
+        peticiones = 0;
     } else
         fijar(ip_equipo && admisible(ip_equipo) ? ip_equipo : vecino());
 }
@@ -294,6 +312,10 @@ int main(int argc, char **argv)
     unsigned char p[1500];
     while (!salir) {
         revisar();
+        if (peticiones >= PETICIONES && segundos() - pide_desde >= SEGUNDOS) {
+            escribir(FICHERO_AUTO, "el router no da IP");
+            peticiones = 0;
+        }
         struct pollfd f[2] = {{s_usb, POLLIN, 0}, {s_lan, POLLIN, 0}};
         if (poll(f, 2, 1000) <= 0)
             continue;
@@ -302,6 +324,9 @@ int main(int argc, char **argv)
             if (n >= OPCIONES && p[OP] == 1 && p[HLEN] == 6 && tipo_dhcp(p, n)) {
                 memcpy(mac_equipo, p + CHADDR, 6);
                 apuntar_nombre(p, n);
+                /* Solo DISCOVER: quien renueva una IP que ya tiene manda REQUEST. */
+                if (tipo_dhcp(p, n) == DISCOVER && !peticiones++)
+                    pide_desde = segundos();
                 p[FLAGS] |= 0x80;
                 difundir(s_lan, 67, p, n);
             } else if (n < 0 && errno != EAGAIN) {
@@ -315,7 +340,10 @@ int main(int argc, char **argv)
                 difundir(s_usb, 68, p, n);
                 in_addr_t ip;
                 memcpy(&ip, p + YIADDR, 4);
-                if (tipo_dhcp(p, n) == ACK && admisible(ip))
+                int tipo = tipo_dhcp(p, n);
+                if ((tipo == OFFER || tipo == ACK) && admisible(ip))
+                    peticiones = 0; /* basta la oferta: la BIOS, al arrancar por red, no la acepta */
+                if (tipo == ACK && admisible(ip))
                     fijar(ip);
             } else if (n < 0 && errno != EAGAIN) {
                 close(s_lan);

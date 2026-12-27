@@ -7,9 +7,13 @@
 # encima: 172.30.30.1/24 en el lado del KVM, DHCP para el equipo (siempre la
 # .2 para Linux) y NAT hacia eth0, más el corte a mano desde la pantalla.
 #
-# Con la marca MODO_PUENTE, el equipo es uno más de la red local: el router le
-# da la IP (la pide /userdata/bin/puente) y el KVM contesta por él (proxy ARP; su
-# kernel no trae puentes de red). La 172.30.30.1 y el NAT se quedan en los dos
+# Dos modos, que se cambian desde la web o con una pulsación larga en NET:
+#   puente (el de por defecto): el equipo es uno más de la red local; el router le
+#     da la IP (la pide /userdata/bin/puente) y el KVM contesta por él (proxy ARP;
+#     su kernel no trae puentes de red).
+#   NAT (con la marca $NAT): el equipo queda detrás del KVM, con IP 172.30.30.x.
+# Si en modo puente el router no da IP, se pasa solo a NAT (AUTO, que crea
+# `puente`) hasta que el equipo se reconecte o reinicie. La 172.30.30.1 y el NAT se quedan en los dos
 # modos: por ahí se instala (preseed) y se llega si el router no da IP.
 #
 # Historia (2026-12-08): antes este script añadía la NCM por su cuenta
@@ -29,19 +33,58 @@ red() {
 	echo 1 >/proc/sys/net/ipv4/ip_forward
 	iptables -t nat -C POSTROUTING -s 172.30.30.0/24 -o eth0 -j MASQUERADE 2>/dev/null ||
 		iptables -t nat -A POSTROUTING -s 172.30.30.0/24 -o eth0 -j MASQUERADE
-	if [ -e $MODO_PUENTE ] && [ -x $PUENTE ]; then
+	rm -f $CAMBIO # la de la vuelta anterior: da tiempo a que vuelva el enlace
+	auto_fin "$IF"
+	antes=$MODO
+	if [ -e $NAT ] || [ -e $AUTO ]; then MODO=nat; else MODO=puente; fi
+	if [ $MODO = puente ]; then
 		puente_on "$IF"
 	else
 		puente_off "$IF"
 		dhcp "$IF"
 		nombre_dhcp "$IF"
 	fi
+	[ -n "$antes" ] && [ "$antes" != $MODO ] && repedir_ip "$IF"
 	alias_equipo
 	lan "$IF"
 }
 
-MODO_PUENTE=/userdata/lan-puente.on
+NAT=/userdata/lan-nat.on   # la crean y la borran la web y la pantalla
+AUTO=/tmp/usbnet.auto      # NAT porque el router no da IP
+CAMBIO=/tmp/usbnet.cambio  # cambiando de modo: la pantalla y la web no lo dan por caído
 PUENTE=/userdata/bin/puente
+MODO=
+con_enlace() { ip link show "$1" 2>/dev/null | grep -q LOWER_UP; }
+
+# El equipo solo pide otra IP si ve caer la red.
+repedir_ip() {
+	log "modo $MODO$([ ! -e $AUTO ] || echo " (automático: $(cat $AUTO))")"
+	: >$CAMBIO
+	ip link set "$1" down
+	sleep 3
+	ip link set "$1" up
+	sleep 1
+	CORTES=
+}
+
+# El paso automático a NAT dura lo que la conexión del equipo: al volver a
+# conectarse o reiniciarse, se prueba otra vez el puente. Se cuentan los cortes,
+# que entre dos vueltas pueden pasar sin verse; una tarjeta nueva (kvm_app rehace
+# el USB) también cuenta como otra conexión.
+CORTES=
+cortes() { echo "$(ip -o link show "$1" | cut -d: -f1)/$(cat "/sys/class/net/$1/carrier_down_count" 2>/dev/null)"; }
+auto_fin() {
+	[ -x $PUENTE ] || { echo "falta $PUENTE" >$AUTO && return; }
+	[ -e $AUTO ] || { CORTES= && return; }
+	[ "$MODO" = nat ] || return # aún no se ha aplicado
+	if [ -z "$CORTES" ]; then
+		CORTES=$(cortes "$1")
+	elif [ "$(cortes "$1")" != "$CORTES" ]; then
+		rm -f $AUTO
+		log "el equipo se ha reconectado: se vuelve a probar el puente"
+	fi
+}
+
 NOMBRE=/tmp/equipo.nombre # para la pantalla; en modo puente lo escribe `puente`
 poner() { [ "$(cat "$2")" = "$1" ] || echo "$1" >"$2"; }
 puente_on() {
@@ -79,7 +122,7 @@ alias_equipo() {
 	log "IP del equipo en la red local: ${ip:-ninguna}"
 }
 
-# Red compartida cortada a mano (FLAG, que crean o borran la casilla RED
+# Red compartida cortada a mano (FLAG, que crean o borran la casilla NET
 # de la pantalla y el botón «Shared Network» de la web): no sale nada del equipo
 # hacia la red. Sigue con su IP y con acceso al propio KVM.
 FLAG=/userdata/lan-virtual.off
@@ -126,6 +169,11 @@ EOF
 VISTO=-
 nombre_dhcp() {
 	ip=$(awk -v i="$1" '$6 == i && $3 != "0x0" { print $1; exit }' /proc/net/arp)
+	if [ -z "$ip" ] && con_enlace "$1"; then # sin tráfico con él, el KVM no lo ve: se le llama
+		kill -USR1 "$(cat /tmp/udhcpd.pid)" 2>/dev/null
+		sleep 1
+		for d in $($BB dumpleases -f /tmp/udhcpd.leases | awk 'NR > 1 { print $2 }'); do ping -c1 -W1 "$d" >/dev/null 2>&1; done
+	fi
 	[ "$ip" = "$VISTO" ] && return
 	VISTO=$ip
 	n=

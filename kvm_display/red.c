@@ -23,14 +23,22 @@ LV_FONT_DECLARE(lv_font_Alatsi_Regular_42)
  * /userdata/usbnet.sh (iptables -I FORWARD -i usb0 -j DROP). */
 #define FLAG "/userdata/lan-virtual.off"
 #define PUENTE_IP "/tmp/puente.ip"
+
+/* Modo de la red: NAT si existe esa marca (modo elegido a mano) o AUTO (el router no le da
+ * IP al equipo); si no, puente. CAMBIO: mientras usbnet.sh cambia de modo. */
+#define NAT "/userdata/lan-nat.on"
+#define AUTO "/tmp/usbnet.auto"
+#define CAMBIO "/tmp/usbnet.cambio"
+#define RED_NAT "172.30.30." /* las IP que da usbnet.sh en modo NAT */
 /* Lo que dice el equipo al pedir la IP: lo escribe `puente` o, sin el modo
  * puente, usbnet.sh. */
 #define EQUIPO_NOMBRE "/tmp/equipo.nombre"
 
-/* Verde: funciona. Rojo: activada pero sin enlace USB con el equipo o sin
- * cable en el KVM. Sin fondo (el de las casillas inactivas de HDMI y USB):
- * desactivada a mano. */
-#define COLOR_FUNCIONA 0x18a84a
+/* Verde: funciona, en modo puente. Violeta: funciona, en modo NAT. Rojo:
+ * activada pero sin enlace USB con el equipo o sin cable en el KVM. Sin fondo (el
+ * de las casillas inactivas de HDMI y USB): desactivada a mano. */
+#define COLOR_PUENTE 0x18a84a
+#define COLOR_NAT 0x9b3df0
 #define COLOR_NO_FUNCIONA 0xd93636
 #define COLOR_DESACTIVADA 0x101010
 
@@ -105,10 +113,10 @@ bool red_ip_equipo(char *ip, size_t tam)
     return hay;
 }
 
-/* Cómo se llama el equipo, o «Equipo» si no lo ha dicho (la BIOS no lo dice). */
+/* Cómo se llama el equipo, o «Computer» si no lo ha dicho (la BIOS no lo dice). */
 static void nombre_equipo(char *nombre, size_t tam)
 {
-    snprintf(nombre, tam, "Equipo");
+    snprintf(nombre, tam, "Computer");
     FILE *f = fopen(EQUIPO_NOMBRE, "r");
     if (!f)
         return;
@@ -125,17 +133,43 @@ static bool activada_a_mano(void)
 
 bool red_compartida_activa(void)
 {
-    return activada_a_mano() && con_enlace("usb0") && con_enlace("eth0");
+    return activada_a_mano() && (con_enlace("usb0") || access(CAMBIO, F_OK) == 0) && con_enlace("eth0");
+}
+
+static bool modo_nat(void)
+{
+    return access(NAT, F_OK) == 0 || access(AUTO, F_OK) == 0;
+}
+
+static uint32_t color_modo(void)
+{
+    return modo_nat() ? COLOR_NAT : COLOR_PUENTE;
+}
+
+static void crear(const char *fichero)
+{
+    FILE *f = fopen(fichero, "w");
+    if (f)
+        fclose(f);
 }
 
 static void cambiar_a_mano(void)
 {
-    if (activada_a_mano()) {
-        FILE *f = fopen(FLAG, "w");
-        if (f)
-            fclose(f);
-    } else {
+    if (activada_a_mano())
+        crear(FLAG);
+    else
         unlink(FLAG);
+}
+
+/* usbnet.sh lo aplica en su siguiente vuelta (2 s). Elegir puente estando en
+ * NAT automático es volver a probarlo. */
+static void cambiar_modo(void)
+{
+    if (modo_nat()) {
+        unlink(NAT);
+        unlink(AUTO);
+    } else {
+        crear(NAT);
     }
 }
 
@@ -144,20 +178,27 @@ void red_pintar(lv_ui *ui)
     if (!ui->Main_RED_Cont)
         return;
     uint32_t color = !activada_a_mano()     ? COLOR_DESACTIVADA
-                     : red_compartida_activa() ? COLOR_FUNCIONA
+                     : red_compartida_activa() ? color_modo()
                                                : COLOR_NO_FUNCIONA;
     lv_obj_set_style_bg_color(ui->Main_RED_Cont, lv_color_hex(color), LV_PART_MAIN | LV_STATE_DEFAULT);
 }
 
-/* Un toque en la casilla activa o desactiva la red compartida. Si se desliza
- * para cambiar de página, el gesto de la pantalla (events_init.c) espera a que
- * se suelte el dedo y LVGL no manda LV_EVENT_CLICKED. */
+/* Un toque en la casilla activa o desactiva la red compartida; una pulsación
+ * larga cambia entre puente y NAT (desactivada, no hace nada: no se vería). Si se
+ * desliza para cambiar de página, el gesto de la pantalla (events_init.c) espera a
+ * que se suelte el dedo y LVGL no manda LV_EVENT_SHORT_CLICKED, que tampoco llega
+ * tras una pulsación larga. */
 static void casilla_red_evento(lv_event_t *e)
 {
-    if (lv_event_get_code(e) != LV_EVENT_CLICKED)
+    lv_event_code_t que = lv_event_get_code(e);
+    if (que == LV_EVENT_SHORT_CLICKED)
+        cambiar_a_mano();
+    else if (que == LV_EVENT_LONG_PRESSED && activada_a_mano())
+        cambiar_modo();
+    else
         return;
-    cambiar_a_mano();
     red_pintar(lv_event_get_user_data(e));
+    red_ajustar_ip(lv_event_get_user_data(e));
 }
 
 /* Mismo estilo que las casillas HDMI y USB de setup_scr_Main.c. */
@@ -181,12 +222,14 @@ void red_crear_casilla(lv_ui *ui, int x, int y, int ancho, int alto)
     lv_img_set_src(ui->Main_RED_Img, &_net_alpha_64x64);
     lv_obj_set_pos(ui->Main_RED_Img, (ancho - 64) / 2, 0);
     lv_obj_set_size(ui->Main_RED_Img, 64, 64);
-    lv_obj_set_style_img_recolor_opa(ui->Main_RED_Img, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
+    /* El icono del firmware es gris y no se ve sobre el verde ni el violeta. */
+    lv_obj_set_style_img_recolor(ui->Main_RED_Img, lv_color_white(), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_img_recolor_opa(ui->Main_RED_Img, 255, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_img_opa(ui->Main_RED_Img, 255, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_clear_flag(ui->Main_RED_Img, LV_OBJ_FLAG_CLICKABLE);
 
     ui->Main_RED_Headline = lv_label_create(ui->Main_RED_Cont);
-    lv_label_set_text(ui->Main_RED_Headline, "RED");
+    lv_label_set_text(ui->Main_RED_Headline, "NET");
     lv_label_set_long_mode(ui->Main_RED_Headline, LV_LABEL_LONG_CLIP);
     lv_obj_set_pos(ui->Main_RED_Headline, 0, 64);
     lv_obj_set_size(ui->Main_RED_Headline, ancho, 18);
@@ -196,7 +239,7 @@ void red_crear_casilla(lv_ui *ui, int x, int y, int ancho, int alto)
     lv_obj_set_style_bg_opa(ui->Main_RED_Headline, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_pad_all(ui->Main_RED_Headline, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
 
-    lv_obj_add_event_cb(ui->Main_RED_Cont, casilla_red_evento, LV_EVENT_CLICKED, ui);
+    lv_obj_add_event_cb(ui->Main_RED_Cont, casilla_red_evento, LV_EVENT_ALL, ui);
     red_pintar(ui);
 }
 
@@ -228,21 +271,30 @@ void red_preparar_cabecera(lv_ui *ui)
         // Hasta que update.c escriba la IP (la plantilla trae una fecha).
         lv_label_set_text(ui->Main_Date_Label, RED_SIN_IP);
     }
-    ui->Main_Equipo_Titulo = linea_equipo(ui, "Equipo", EQUIPO_Y, &lv_font_montserratMedium_18, 0xffffff);
+    ui->Main_Equipo_Titulo = linea_equipo(ui, "Computer", EQUIPO_Y, &lv_font_montserratMedium_18, 0xffffff);
     lv_obj_set_pos(ui->Main_Equipo_Titulo, 2, EQUIPO_Y);
     lv_obj_set_width(ui->Main_Equipo_Titulo, ANCHO_UTIL);
     lv_label_set_long_mode(ui->Main_Equipo_Titulo, LV_LABEL_LONG_DOT);
-    ui->Main_Equipo_IP = linea_equipo(ui, "", EQUIPO_Y + 24, &lv_font_montserratMedium_32, COLOR_FUNCIONA);
+    ui->Main_Equipo_IP = linea_equipo(ui, "", EQUIPO_Y + 24, &lv_font_montserratMedium_32, COLOR_PUENTE);
     red_ajustar_ip(ui);
 }
 
-/* Enseña el nombre y la IP del equipo mientras se comparte la red; devuelve el alto que le
+/* Enseña el nombre y la IP del equipo (o que aún no la tiene) mientras se comparte la red; devuelve el alto que le
  * queda a la del KVM. */
 static int pintar_equipo(lv_ui *ui)
 {
     static char puesto[64]; /* el texto de la etiqueta no vale: lleva los puntos suspensivos */
     char ip[16], nombre[64];
-    if (red_compartida_activa() && red_ip_equipo(ip, sizeof ip)) {
+    if (red_compartida_activa()) {
+        /* Al cambiar de modo, la IP anterior se sigue viendo unos segundos: solo vale
+         * la que es del modo de ahora. */
+        if (!red_ip_equipo(ip, sizeof ip) || (strncmp(ip, RED_NAT, strlen(RED_NAT)) == 0) != modo_nat())
+            snprintf(ip, sizeof ip, RED_SIN_IP);
+        static uint32_t color = COLOR_PUENTE;
+        if (color != color_modo()) {
+            color = color_modo();
+            lv_obj_set_style_text_color(ui->Main_Equipo_IP, lv_color_hex(color), LV_PART_MAIN | LV_STATE_DEFAULT);
+        }
         if (strcmp(lv_label_get_text(ui->Main_Equipo_IP), ip) != 0)
             lv_label_set_text(ui->Main_Equipo_IP, ip);
         nombre_equipo(nombre, sizeof nombre);

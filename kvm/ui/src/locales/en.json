@@ -573,7 +573,11 @@
   "c3f88872d6": "This password will be used to secure your device data and protect against unauthorized access.",
   "06a7b3bf6e": "All data remains on your local device.",
   "c4d1ca44ef": "Shared Network",
-  "4d73327518": "Shared network disabled. Click to enable it.",
-  "7291972d5d": "Shared network working. Click to disable it.",
-  "1efa6bf765": "Shared network enabled but not working. Click to disable it."
+  "de8504b73e": "Bridge",
+  "e0ce58c026": "NAT",
+  "8698839e0b": "The router gives the computer its IP",
+  "4779fe70eb": "The computer stays behind the KVM",
+  "87e33cae95": "The computer has no network",
+  "f7eb205c36": "The router did not give an IP, so it switched to NAT. Choose Bridge to try again.",
+  "9e94ce7f52": "Not working: check the USB connection and the KVM network cable."
 }
