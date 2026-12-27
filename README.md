@@ -34,6 +34,7 @@ El primer commit de cada carpeta es la copia original sin cambios; los siguiente
 | `scripts/S99usbnet` | `/etc/init.d/S99usbnet` | Lanza `usbnet.sh` al arrancar |
 | `scripts/S20zpantalla` | `/etc/init.d/S20zpantalla` | Pone la pantalla modificada en cada arranque, solo si la del firmware es la original conocida |
 | `scripts/montar-iso.sh` | `/userdata/montar-iso.sh` | Monta o expulsa una imagen desde SSH |
+| `scripts/captura.sh` | `/userdata/captura.sh` | Foto de la pantalla del equipo, en PNG: `ssh root@IP_DEL_KVM /userdata/captura.sh > pantalla.png`. No necesita la web ni corta a quien la esté viendo (necesita la app `red7`). Probada con H.264; con H.265, sin probar |
 | `scripts/teclear.sh` | `/userdata/teclear.sh` | Teclea en el equipo conectado, con distribución española |
 | `scripts/teclear-us.sh` | `/userdata/teclear-us.sh` | Lo mismo con distribución estadounidense, para la BIOS y GRUB |
 
@@ -45,7 +46,7 @@ El primer commit de cada carpeta es la copia original sin cambios; los siguiente
 
 ```bash
 cd kvm/ui && npm ci && npm run build:device
-cd .. && GOTOOLCHAIN=local make build_dev VERSION_DEV=0.1.2+red6
+cd .. && GOTOOLCHAIN=local make build_dev VERSION_DEV=0.1.2+red7
 ```
 
 Sale en `kvm/bin/kvm_app`.

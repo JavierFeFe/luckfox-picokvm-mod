@@ -101,6 +101,8 @@ func Main() {
 		}
 	}
 
+	startCapturaServer()
+
 	// Initialize native audio socket server
 	StartAudioCtrlSocketServer()
 
