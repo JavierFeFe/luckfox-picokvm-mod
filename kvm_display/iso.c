@@ -23,9 +23,10 @@
 #define SOCKET "/var/run/kvm_imagenes.sock"
 #endif
 
-#define MAX_IMAGENES 100
+#define MAX_IMAGENES 201     /* kvm_app manda hasta 100 por carpeta, y la montada desde la web */
 #define CABECERA_ALTO 54
 #define FILA_ALTO 86        /* ver casilla.h: que quepa el dedo */
+#define CARPETA_ALTO 86
 #define BOTON_ALTO 96
 #define REFRESCO_MS 3000    /* la lista abierta sigue lo que se haga en la web */
 #define INACTIVA_MS 60000   /* sin tocar la lista, se vuelve a la principal */
@@ -93,6 +94,9 @@ typedef struct {
 
 static imagen_t imagenes[MAX_IMAGENES];
 static int cuantas;
+static char sd[8];      /* la microSD: "ok", "none" (no hay) o "fail" (no se puede leer) */
+static char carpeta[8]; /* la que se está viendo; vacía, los dos botones para elegirla */
+static bool repintar;   /* se ha cambiado de carpeta */
 static char *ultima_lista; /* para no rehacer la lista si no ha cambiado */
 
 static char orden[320]; /* montar o expulsar, a la espera de que acabe la petición en curso */
@@ -102,7 +106,7 @@ static uint32_t ultima_vez;
 
 /* ---- Objetos ---- */
 
-static lv_obj_t *pantalla, *lista;
+static lv_obj_t *pantalla, *titulo, *lista;
 static lv_obj_t *dialogo, *dialogo_titulo, *dialogo_nombre, *boton_no, *boton_si, *boton_si_texto;
 static lv_timer_t *reloj;
 static int elegida;
@@ -282,30 +286,95 @@ static void aviso_de_lista(const char *texto)
     lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP);
     lv_obj_set_width(l, 226);
     lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, P);
-    lv_obj_set_style_pad_ver(l, cuantas ? 10 : 45, P);
+    lv_obj_set_style_pad_ver(l, 45, P);
+}
+
+static lv_obj_t *crear_boton_de_lista(int alto, bool activo, lv_event_cb_t al_tocar, void *dato)
+{
+    lv_obj_t *f = bloque(lista, 228, alto, activo ? AZUL : GRIS_FILA, 10);
+    lv_obj_set_style_bg_color(f, lv_color_hex(activo ? AZUL_PULSADO : GRIS_PULSADA), LV_PART_MAIN | LV_STATE_PRESSED);
+    lv_obj_set_style_pad_all(f, 10, P);
+    lv_obj_set_style_pad_row(f, 4, P);
+    lv_obj_set_flex_flow(f, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(f, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+    lv_obj_add_event_cb(f, al_tocar, LV_EVENT_CLICKED, dato);
+    return f;
 }
 
 static void crear_fila(int n)
 {
     imagen_t *i = &imagenes[n];
-    lv_obj_t *f = bloque(lista, 228, FILA_ALTO, i->montada ? AZUL : GRIS_FILA, 10);
-    lv_obj_set_style_bg_color(f, lv_color_hex(i->montada ? AZUL_PULSADO : GRIS_PULSADA), LV_PART_MAIN | LV_STATE_PRESSED);
-    lv_obj_set_style_pad_all(f, 10, P);
-    lv_obj_set_style_pad_row(f, 4, P);
-    lv_obj_set_flex_flow(f, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_flex_align(f, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
-    lv_obj_add_event_cb(f, fila_tocada, LV_EVENT_CLICKED, (void *)(intptr_t)n);
+    lv_obj_t *f = crear_boton_de_lista(FILA_ALTO, i->montada, fila_tocada, (void *)(intptr_t)n);
     lv_obj_t *nombre = etiqueta(f, "", &lv_font_montserratMedium_18, 0xffffff);
     limitar(nombre, i->nombre, &lv_font_montserratMedium_18, 208, 2);
     char t[64], b[24];
     tamano(b, sizeof b, i->bytes);
-    snprintf(t, sizeof t, "%s - %s", i->montada ? "Mounted" : strcmp(i->carpeta, "sd") == 0 ? "microSD" : "Internal", b);
+    snprintf(t, sizeof t, "%s%s", i->montada ? "Mounted - " : "", b);
     etiqueta(f, t, &lv_font_montserratMedium_14, i->montada ? 0xffffff : GRIS_TEXTO);
+}
+
+/* La lista se rehace en cada_poco: aquí se borraría el botón que se está tocando. */
+static void carpeta_tocada(lv_event_t *e)
+{
+    snprintf(carpeta, sizeof carpeta, "%s", (const char *)lv_event_get_user_data(e));
+    repintar = true;
+}
+
+/* Botón de una carpeta: azul y con el nombre de la imagen si la montada es suya. */
+static void crear_carpeta(const char *cual, const char *nombre)
+{
+    int suyas = 0;
+    const char *montada = NULL;
+    for (int n = 0; n < cuantas; n++) {
+        if (strcmp(imagenes[n].carpeta, cual) != 0)
+            continue;
+        suyas++;
+        if (imagenes[n].montada)
+            montada = imagenes[n].nombre;
+    }
+    char t[300];
+    if (montada)
+        snprintf(t, sizeof t, "%s", montada);
+    else if (strcmp(cual, "sd") == 0 && strcmp(sd, "ok") != 0)
+        snprintf(t, sizeof t, "%s", strcmp(sd, "fail") == 0 ? "Can't be read" : "No card");
+    else if (suyas)
+        snprintf(t, sizeof t, "%d %s", suyas, suyas == 1 ? "image" : "images");
+    else
+        snprintf(t, sizeof t, "No images");
+    lv_obj_t *f = crear_boton_de_lista(CARPETA_ALTO, montada != NULL, carpeta_tocada, (void *)cual);
+    etiqueta(f, nombre, &lv_font_montserratMedium_18, 0xffffff);
+    lv_obj_t *l = etiqueta(f, "", &lv_font_montserratMedium_16, montada ? 0xffffff : GRIS_TEXTO);
+    limitar(l, t, &lv_font_montserratMedium_16, 208, 1);
+}
+
+static void pintar_lista(void)
+{
+    lv_obj_clean(lista);
+    if (!*carpeta) {
+        lv_label_set_text(titulo, "ISO images");
+        crear_carpeta("storage", "Internal memory");
+        crear_carpeta("sd", "microSD card");
+        return;
+    }
+    bool es_sd = strcmp(carpeta, "sd") == 0;
+    lv_label_set_text(titulo, es_sd ? "microSD" : "Internal");
+    int suyas = 0;
+    for (int n = 0; n < cuantas; n++) {
+        if (strcmp(imagenes[n].carpeta, carpeta) == 0) {
+            crear_fila(n);
+            suyas++;
+        }
+    }
+    if (suyas)
+        return;
+    aviso_de_lista(!es_sd                      ? "No images. Upload them from the web page."
+                   : strcmp(sd, "none") == 0   ? "No microSD card"
+                   : strcmp(sd, "fail") == 0   ? "The microSD card can't be read"
+                                               : "No images on the microSD card");
 }
 
 static void leer_lista(const char *texto)
 {
-    char sd[8] = "ok";
     char *copia = strdup(texto), *resto = copia, *linea;
     if (!copia)
         return;
@@ -331,13 +400,7 @@ static void leer_lista(const char *texto)
     free(copia);
 
     lv_coord_t y = lv_obj_get_scroll_y(lista);
-    lv_obj_clean(lista);
-    for (int n = 0; n < cuantas; n++)
-        crear_fila(n);
-    if (!cuantas)
-        aviso_de_lista("No images. Upload them from the web page or insert a microSD card.");
-    if (strcmp(sd, "fail") == 0)
-        aviso_de_lista("The microSD card can't be read");
+    pintar_lista();
     lv_obj_update_layout(lista);
     lv_obj_scroll_to_y(lista, y, LV_ANIM_OFF);
 }
@@ -382,6 +445,17 @@ static void volver(void)
     lv_scr_load_anim(guider_ui.Main, LV_SCR_LOAD_ANIM_MOVE_RIGHT, 100, 0, false);
 }
 
+/* De la lista, a elegir carpeta; de ahí, a la principal. */
+static void retroceder(void)
+{
+    if (!*carpeta) {
+        volver();
+        return;
+    }
+    carpeta[0] = '\0';
+    repintar = true;
+}
+
 static bool trabajando(void)
 {
     return *orden || (en_orden && atomic_load(&estado) != LIBRE);
@@ -390,6 +464,12 @@ static bool trabajando(void)
 static void cada_poco(lv_timer_t *t)
 {
     (void)t;
+    if (repintar) {
+        repintar = false;
+        if (ultima_lista) /* sin ella se sigue viendo «Loading...» o el fallo */
+            pintar_lista();
+        lv_obj_scroll_to_y(lista, 0, LV_ANIM_OFF);
+    }
     if (atomic_load(&estado) == RESPONDIDA)
         recoger();
     if (*orden) {
@@ -419,13 +499,13 @@ static void al_deslizar(lv_event_t *e)
     if (lv_indev_get_gesture_dir(lv_indev_get_act()) != LV_DIR_RIGHT || !lv_obj_has_flag(dialogo, LV_OBJ_FLAG_HIDDEN))
         return;
     lv_indev_wait_release(lv_indev_get_act());
-    volver();
+    retroceder();
 }
 
 static void atras(lv_event_t *e)
 {
     (void)e;
-    volver();
+    retroceder();
 }
 
 static void vaciar_lista(void)
@@ -433,6 +513,9 @@ static void vaciar_lista(void)
     free(ultima_lista);
     ultima_lista = NULL;
     cuantas = 0;
+    carpeta[0] = '\0';
+    repintar = false;
+    lv_label_set_text(titulo, "ISO images");
     lv_obj_clean(lista);
     lv_obj_scroll_to_y(lista, 0, LV_ANIM_OFF);
     aviso_de_lista("Loading...");
@@ -449,7 +532,8 @@ static void crear_pantalla(void)
     /* Toda la barra de arriba vuelve. */
     lv_obj_t *b = boton(pantalla, 0, 0, 240, CABECERA_ALTO, 0x000000, atras);
     lv_obj_align(etiqueta(b, LV_SYMBOL_LEFT, &lv_font_montserratMedium_32, 0xffffff), LV_ALIGN_LEFT_MID, 12, 0);
-    lv_obj_center(etiqueta(b, "ISO images", &lv_font_montserratMedium_18, 0xffffff));
+    titulo = etiqueta(b, "", &lv_font_montserratMedium_18, 0xffffff);
+    lv_obj_center(titulo);
 
     lista = bloque(pantalla, 240, 240 - CABECERA_ALTO, 0x000000, 0);
     lv_obj_set_pos(lista, 0, CABECERA_ALTO);

@@ -19,7 +19,7 @@ No es un firmware completo: es la app web (`kvm_app`), el programa de la pantall
 **Pantalla (`kvm_display/`)**, sobre [luckfox-eng29/kvm_display](https://github.com/luckfox-eng29/kvm_display) `c9fdae1`:
 
 - La IP en grande, dos indicadores finos (HDMI y USB) y dos botones grandes para el dedo: NET e ISO. Un toque en NET activa o corta la red compartida; una pulsación larga cambia entre puente (verde) y NAT (violeta).
-- Selector de ISO: un toque en ISO abre la lista de imágenes de la memoria interna y de la microSD, para montarlas o expulsarlas; ver [Selector de ISO](#selector-de-iso).
+- Selector de ISO: un toque en ISO deja elegir entre la memoria interna y la microSD y abre la lista de sus imágenes, para montarlas o expulsarlas; ver [Selector de ISO](#selector-de-iso).
 - Debajo de la IP del KVM, el nombre y la IP del equipo conectado, mientras la red compartida funciona. El nombre es el que da el equipo al pedir la IP (opción 12 de DHCP); si no lo da, sale «Computer». Mientras no tiene IP, o la está cambiando, pone «Getting IP...».
 - Táctil calibrado: el sensor estiraba la X y los toques en las casillas de los lados caían fuera.
 
@@ -93,7 +93,7 @@ El MTP tiene que estar desactivado (`"mtp": false` en `usb_devices`, en `/userda
 
 ## Selector de ISO
 
-- **Montar**: toca ISO en la pantalla principal, desliza la lista y toca una imagen. Si ya había otra montada, la sustituye. **Expulsar**: toca la montada, que sale en azul. Siempre pide confirmación.
+- **Montar**: toca ISO en la pantalla principal, elige «Internal memory» o «microSD card», desliza la lista y toca una imagen. Si ya había otra montada, la sustituye. **Expulsar**: toca la montada, que sale en azul. Siempre pide confirmación.
 - La imagen montada se recuerda y se vuelve a montar al arrancar el KVM. Al expulsarla, se olvida.
 - Las `.iso` se montan como CD y las `.img` como disco de solo lectura. Las imágenes se suben desde la web o se copian a `/userdata/picokvm/share`.
 - **«Locked by the computer»**: Linux bloquea el CD en cuanto lo ve, aunque no lo use, y entonces no se puede expulsar. «Force» corta el USB un instante, como desenchufarlo: el teclado, el ratón y la red compartida se paran unos segundos.

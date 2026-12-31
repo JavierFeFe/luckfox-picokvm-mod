@@ -5,9 +5,9 @@
  * Imágenes de disco (ISO) para el equipo conectado.
  *
  * En la pantalla principal, la casilla «ISO»: azul y con el nombre de la imagen
- * si hay una montada. Al tocarla se abre la lista de las que hay en la memoria
- * interna y en la microSD, con desplazamiento vertical; al tocar una se monta, y
- * al tocar la montada se expulsa, siempre confirmando antes.
+ * si hay una montada. Al tocarla se elige entre la memoria interna y la microSD, y
+ * se abre la lista de sus imágenes, con desplazamiento vertical; al tocar una se
+ * monta, y al tocar la montada se expulsa, siempre confirmando antes.
  *
  * Todo lo hace kvm_app (imagenes.go), por un socket: aquí no se tocan ficheros. La
  * imagen montada se recuerda para el próximo arranque, como las de la web.
