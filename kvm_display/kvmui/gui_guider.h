@@ -32,7 +32,10 @@ typedef struct
 	/* Casilla de la red compartida por USB (red.c). */
 	lv_obj_t *Main_RED_Cont;
 	lv_obj_t *Main_RED_Img;
-	lv_obj_t *Main_RED_Headline;
+	lv_obj_t *Main_RED_Estado;
+	/* Casilla de las imágenes de disco (iso.c). */
+	lv_obj_t *Main_ISO_Cont;
+	lv_obj_t *Main_ISO_Estado;
 	lv_obj_t *Main_Equipo_Titulo;
 	lv_obj_t *Main_Equipo_IP;
 	lv_obj_t *Monitor;

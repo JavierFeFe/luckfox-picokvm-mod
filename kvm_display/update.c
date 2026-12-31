@@ -1,5 +1,6 @@
 #include "update.h"
 #include "red.h"
+#include "iso.h"
 #include <time.h>
 #include <locale.h>
 
@@ -241,9 +242,11 @@ void* run_monitor_loop(void* arg) {
 static void update_ui_timer(lv_timer_t * timer) {
     (void)timer;
 
-    // Casilla de la red compartida por USB: verde o roja (red.c). Antes de la
-    // comprobación de abajo, que sale si no existe la pantalla del monitor.
+    // Casillas de la red compartida por USB (red.c) y de las imágenes (iso.c).
+    // Antes de la comprobación de abajo, que sale si no existe la pantalla del
+    // monitor.
     red_pintar(&guider_ui);
+    iso_pintar(&guider_ui);
 
     int cpu, ram,temp;
     double down,up;

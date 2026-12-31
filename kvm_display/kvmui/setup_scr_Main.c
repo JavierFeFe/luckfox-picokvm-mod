@@ -11,6 +11,8 @@
 #include <stdio.h>
 #include "gui_guider.h"
 #include "../red.h"
+#include "../casilla.h"
+#include "../iso.h"
 #include "events_init.h"
 #include "widgets_init.h"
 #include "custom.h"
@@ -201,8 +203,11 @@ void setup_scr_Main(lv_ui *ui)
     lv_obj_set_style_shadow_width(ui->Main_USB_Headline, 0, LV_PART_MAIN|LV_STATE_DEFAULT);
 
     //The custom code of Main.
-    // Tercera casilla: la red compartida por USB (red.c).
-    red_crear_casilla(ui, 162, 133, 72, 96);
+    // HDMI y USB en una fila; debajo, las que se tocan: la red compartida por USB
+    // (red.c) y las imágenes de disco (iso.c).
+    casilla_colocar_info(ui);
+    red_crear_casilla(ui);
+    iso_crear_casilla(ui);
     red_preparar_cabecera(ui);
 
 

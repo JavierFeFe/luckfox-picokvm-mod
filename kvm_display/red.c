@@ -1,4 +1,5 @@
 #include "red.h"
+#include "casilla.h"
 
 #include <net/if.h>
 #include <net/if_arp.h>
@@ -13,11 +14,11 @@
 
 LV_FONT_DECLARE(lv_font_Alatsi_Regular_42)
 
-/* Franja de arriba de la pantalla principal (las casillas empiezan en y=133). */
-#define FRANJA_ALTO 128
+/* Franja de arriba de la pantalla principal, encima de las casillas. */
+#define FRANJA_ALTO (CASILLA_INFO_Y - 2)
 #define ANCHO_UTIL 236
 /* Donde empieza lo del equipo conectado, cuando se enseña. */
-#define EQUIPO_Y 64
+#define EQUIPO_Y 43
 
 /* Corte a mano: existe mientras la red compartida está cortada. Lo aplica
  * /userdata/usbnet.sh (iptables -I FORWARD -i usb0 -j DROP). */
@@ -35,12 +36,11 @@ LV_FONT_DECLARE(lv_font_Alatsi_Regular_42)
 #define EQUIPO_NOMBRE "/tmp/equipo.nombre"
 
 /* Verde: funciona, en modo puente. Violeta: funciona, en modo NAT. Rojo:
- * activada pero sin enlace USB con el equipo o sin cable en el KVM. Sin fondo (el
- * de las casillas inactivas de HDMI y USB): desactivada a mano. */
+ * activada pero sin enlace USB con el equipo o sin cable en el KVM. Gris:
+ * desactivada a mano. */
 #define COLOR_PUENTE 0x18a84a
 #define COLOR_NAT 0x9b3df0
 #define COLOR_NO_FUNCIONA 0xd93636
-#define COLOR_DESACTIVADA 0x101010
 
 bool red_ip_eth0(unsigned char ip[4])
 {
@@ -177,9 +177,17 @@ void red_pintar(lv_ui *ui)
 {
     if (!ui->Main_RED_Cont)
         return;
-    uint32_t color = !activada_a_mano()     ? COLOR_DESACTIVADA
-                     : red_compartida_activa() ? color_modo()
-                                               : COLOR_NO_FUNCIONA;
+    uint32_t color = COLOR_NO_FUNCIONA;
+    const char *estado = "No link";
+    if (!activada_a_mano()) {
+        color = CASILLA_APAGADA;
+        estado = "Off";
+    } else if (red_compartida_activa()) {
+        color = color_modo();
+        estado = modo_nat() ? "NAT" : "Bridge";
+    }
+    if (strcmp(lv_label_get_text(ui->Main_RED_Estado), estado) != 0)
+        lv_label_set_text(ui->Main_RED_Estado, estado);
     lv_obj_set_style_bg_color(ui->Main_RED_Cont, lv_color_hex(color), LV_PART_MAIN | LV_STATE_DEFAULT);
 }
 
@@ -201,44 +209,13 @@ static void casilla_red_evento(lv_event_t *e)
     red_ajustar_ip(lv_event_get_user_data(e));
 }
 
-/* Mismo estilo que las casillas HDMI y USB de setup_scr_Main.c. */
-void red_crear_casilla(lv_ui *ui, int x, int y, int ancho, int alto)
+void red_crear_casilla(lv_ui *ui)
 {
-    ui->Main_RED_Cont = lv_obj_create(ui->Main);
-    lv_obj_set_pos(ui->Main_RED_Cont, x, y);
-    lv_obj_set_size(ui->Main_RED_Cont, ancho, alto);
-    lv_obj_set_scrollbar_mode(ui->Main_RED_Cont, LV_SCROLLBAR_MODE_OFF);
-    lv_obj_clear_flag(ui->Main_RED_Cont, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_add_flag(ui->Main_RED_Cont, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_set_style_border_width(ui->Main_RED_Cont, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_radius(ui->Main_RED_Cont, 10, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_bg_opa(ui->Main_RED_Cont, 255, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_bg_color(ui->Main_RED_Cont, lv_color_hex(0x101010), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_bg_grad_dir(ui->Main_RED_Cont, LV_GRAD_DIR_NONE, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_pad_all(ui->Main_RED_Cont, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_shadow_width(ui->Main_RED_Cont, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
-
+    ui->Main_RED_Cont = casilla_crear(ui->Main, CASILLA_X1, CASILLA_TOQUE_Y);
     ui->Main_RED_Img = lv_img_create(ui->Main_RED_Cont);
     lv_img_set_src(ui->Main_RED_Img, &_net_alpha_64x64);
-    lv_obj_set_pos(ui->Main_RED_Img, (ancho - 64) / 2, 0);
-    lv_obj_set_size(ui->Main_RED_Img, 64, 64);
-    /* El icono del firmware es gris y no se ve sobre el verde ni el violeta. */
-    lv_obj_set_style_img_recolor(ui->Main_RED_Img, lv_color_white(), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_img_recolor_opa(ui->Main_RED_Img, 255, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_img_opa(ui->Main_RED_Img, 255, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_clear_flag(ui->Main_RED_Img, LV_OBJ_FLAG_CLICKABLE);
-
-    ui->Main_RED_Headline = lv_label_create(ui->Main_RED_Cont);
-    lv_label_set_text(ui->Main_RED_Headline, "NET");
-    lv_label_set_long_mode(ui->Main_RED_Headline, LV_LABEL_LONG_CLIP);
-    lv_obj_set_pos(ui->Main_RED_Headline, 0, 64);
-    lv_obj_set_size(ui->Main_RED_Headline, ancho, 18);
-    lv_obj_set_style_text_color(ui->Main_RED_Headline, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(ui->Main_RED_Headline, &lv_font_montserratMedium_18, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_align(ui->Main_RED_Headline, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_bg_opa(ui->Main_RED_Headline, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_pad_all(ui->Main_RED_Headline, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
-
+    casilla_icono(ui->Main_RED_Img);
+    ui->Main_RED_Estado = casilla_textos(ui->Main_RED_Cont, "NET");
     lv_obj_add_event_cb(ui->Main_RED_Cont, casilla_red_evento, LV_EVENT_ALL, ui);
     red_pintar(ui);
 }
@@ -275,7 +252,7 @@ void red_preparar_cabecera(lv_ui *ui)
     lv_obj_set_pos(ui->Main_Equipo_Titulo, 2, EQUIPO_Y);
     lv_obj_set_width(ui->Main_Equipo_Titulo, ANCHO_UTIL);
     lv_label_set_long_mode(ui->Main_Equipo_Titulo, LV_LABEL_LONG_DOT);
-    ui->Main_Equipo_IP = linea_equipo(ui, "", EQUIPO_Y + 24, &lv_font_montserratMedium_32, COLOR_PUENTE);
+    ui->Main_Equipo_IP = linea_equipo(ui, "", EQUIPO_Y + 19, &lv_font_montserratMedium_32, COLOR_PUENTE);
     red_ajustar_ip(ui);
 }
 

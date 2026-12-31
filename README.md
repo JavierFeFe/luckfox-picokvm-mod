@@ -1,8 +1,8 @@
 # luckfox-picokvm-mod
 
-Modificaciones no oficiales del software del **Luckfox PicoKVM**: red compartida por USB (el equipo conectado, como uno más de la red local o detrás del KVM), última imagen recordada y una pantalla principal con la IP en grande.
+Modificaciones no oficiales del software del **Luckfox PicoKVM**: red compartida por USB (el equipo conectado, como uno más de la red local o detrás del KVM), última imagen recordada y una pantalla con la IP en grande y un selector de ISO.
 
-*Unofficial modifications to the Luckfox PicoKVM software: USB network sharing (LAN-bridged or NAT), remembered virtual media and a reworked main screen. Documentation in Spanish.*
+*Unofficial modifications to the Luckfox PicoKVM software: USB network sharing (LAN-bridged or NAT), remembered virtual media and a reworked touch screen with an ISO picker. Documentation in Spanish.*
 
 No es un firmware completo: es la app web (`kvm_app`), el programa de la pantalla (`kvm_display`) y los scripts que los acompañan, para instalarlos sobre el firmware oficial (probado con el sistema 0.1.6 y la app 0.1.2). No tiene relación con Luckfox ni con JetKVM, y se usa bajo tu responsabilidad.
 
@@ -12,12 +12,14 @@ No es un firmware completo: es la app web (`kvm_app`), el programa de la pantall
 
 - Una tarjeta de red USB (NCM) como un dispositivo más de la app (`usb_devices.network`), con direcciones MAC sacadas del número de serie del procesador: distintas en cada KVM y siempre las mismas en uno dado. La app la recrea cada vez que rehace el USB.
 - Espera 3 s antes de reinicializar el USB cuando no encuentra el teclado o el ratón; antes desmontaba la imagen recién montada.
-- Recuerda la última imagen montada desde la web y la vuelve a montar al arrancar.
+- Recuerda la última imagen montada, desde la web o desde la pantalla, y la vuelve a montar al arrancar.
 - Botón «Shared Network» en la barra inferior, para elegir cómo sale a la red el equipo conectado: Bridge, NAT o Disabled.
+- Lista, monta y expulsa las imágenes para la pantalla (`imagenes.go`), por un socket al que solo accede root.
 
 **Pantalla (`kvm_display/`)**, sobre [luckfox-eng29/kvm_display](https://github.com/luckfox-eng29/kvm_display) `c9fdae1`:
 
-- La IP en grande y tres casillas iguales: HDMI, USB y NET. Un toque en NET activa o corta la red compartida; una pulsación larga cambia entre puente (verde) y NAT (violeta).
+- La IP en grande, dos indicadores finos (HDMI y USB) y dos botones grandes para el dedo: NET e ISO. Un toque en NET activa o corta la red compartida; una pulsación larga cambia entre puente (verde) y NAT (violeta).
+- Selector de ISO: un toque en ISO abre la lista de imágenes de la memoria interna y de la microSD, para montarlas o expulsarlas; ver [Selector de ISO](#selector-de-iso).
 - Debajo de la IP del KVM, el nombre y la IP del equipo conectado, mientras la red compartida funciona. El nombre es el que da el equipo al pedir la IP (opción 12 de DHCP); si no lo da, sale «Computer». Mientras no tiene IP, o la está cambiando, pone «Getting IP...».
 - Táctil calibrado: el sensor estiraba la X y los toques en las casillas de los lados caían fuera.
 
@@ -47,7 +49,7 @@ El primer commit de cada carpeta es la copia original sin cambios; los siguiente
 
 ```bash
 cd kvm/ui && npm ci && npm run build:device
-cd .. && GOTOOLCHAIN=local make build_dev VERSION_DEV=0.1.2+red7
+cd .. && GOTOOLCHAIN=local make build_dev VERSION_DEV=0.1.2+red10
 ```
 
 Sale en `kvm/bin/kvm_app`.
@@ -60,7 +62,7 @@ make LUCKFOX_SDK_PATH=x CC="zig cc -target arm-linux-musleabihf -mcpu=cortex_a7 
   LDFLAGS="-lpthread -lm -s -O2 -static"
 ```
 
-Sale en `kvm_display/build/bin/kvm_display`.
+Sale en `kvm_display/build/bin/kvm_display`. Si cambias una cabecera (`.h`), borra antes `kvm_display/build`: el Makefile no sabe qué ficheros la usan y mezclaría objetos viejos y nuevos.
 
 **Modo puente** (zig 0.13.0):
 
@@ -89,6 +91,14 @@ El MTP tiene que estar desactivado (`"mtp": false` en `usb_devices`, en `/userda
 
 **Volver atrás:** copiar `kvm_app.orig` encima de `bin/kvm_app`, borrar `S20zpantalla` y `S99usbnet` de `/etc/init.d` y reiniciar. Actualizar la app desde la web también la sustituye por la oficial, y actualizar el firmware borra los dos ficheros de `/etc/init.d`.
 
+## Selector de ISO
+
+- **Montar**: toca ISO en la pantalla principal, desliza la lista y toca una imagen. Si ya había otra montada, la sustituye. **Expulsar**: toca la montada, que sale en azul. Siempre pide confirmación.
+- La imagen montada se recuerda y se vuelve a montar al arrancar el KVM. Al expulsarla, se olvida.
+- Las `.iso` se montan como CD y las `.img` como disco de solo lectura. Las imágenes se suben desde la web o se copian a `/userdata/picokvm/share`.
+- **«Locked by the computer»**: Linux bloquea el CD en cuanto lo ve, aunque no lo use, y entonces no se puede expulsar. «Force» corta el USB un instante, como desenchufarlo: el teclado, el ratón y la red compartida se paran unos segundos.
+- **Probado** con imágenes de la memoria interna y un equipo con Debian. Sin probar con una microSD.
+
 ## Puente o NAT
 
 | | Puente (por defecto) | NAT |
@@ -107,6 +117,7 @@ El MTP tiene que estar desactivado (`"mtp": false` en `usb_devices`, en `/userda
 
 ## Trampas conocidas
 
+- **La web dice que ha expulsado la imagen y sigue puesta**: pasa cuando el equipo la tiene bloqueada. La casilla ISO de la pantalla enseña lo que hay de verdad y permite forzarlo.
 - **La red USB se cae cuando Linux consulta el CD virtual vacío** (corregido en `red6`). Con `stall=1` en `mass_storage`, el KVM deja a veces de contestar y el equipo conectado reinicia el dispositivo USB entero; con `stall=0` no pasa. Con una versión anterior se evita en el equipo con `options usb-storage quirks=1d6b:0104:i` en `/etc/modprobe.d/` y `update-initramfs -u`; la BIOS sigue pudiendo arrancar desde una imagen del KVM.
 - **No reiniciar `sshd` desde una sesión SSH**: la parada corta la conexión y el arranque no llega.
 - **Casillas HDMI y USB en gris** tras relanzar la pantalla a mano: se arregla abriendo la web o reiniciando.

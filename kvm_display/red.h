@@ -6,11 +6,10 @@
  * función NCM y /userdata/usbnet.sh con IP, DHCP y NAT).
  *
  * En la pantalla principal: arriba, la IP de eth0 en grande y, mientras la red
- * compartida funciona, la que tiene el equipo conectado; y abajo una
- * tercera casilla «NET», con el estilo de HDMI y USB: verde si la red
- * compartida funciona en modo puente, violeta si funciona en modo NAT, roja si está activada pero no funciona y sin fondo si se
- * ha desactivado a mano. Un toque en ella la desactiva o la vuelve a activar; una
- * pulsación larga cambia de modo.
+ * compartida funciona, la que tiene el equipo conectado; y abajo la casilla
+ * «NET»: verde si funciona en modo puente, violeta si funciona en modo NAT, roja
+ * si está activada pero no funciona y gris si se ha desactivado a mano. Un toque
+ * en ella la desactiva o la vuelve a activar; una pulsación larga cambia de modo.
  */
 
 #include <stdbool.h>
@@ -30,8 +29,8 @@ bool red_ip_equipo(char *ip, size_t tam);
 /* Activada a mano, con enlace USB con el equipo y con cable en el KVM. */
 bool red_compartida_activa(void);
 
-/* Crea la casilla RED en la pantalla principal (x, y, ancho y alto). */
-void red_crear_casilla(lv_ui *ui, int x, int y, int ancho, int alto);
+/* Crea la casilla NET en la pantalla principal. */
+void red_crear_casilla(lv_ui *ui);
 
 /* Pinta la casilla según el estado (lo llama el temporizador de cada segundo). */
 void red_pintar(lv_ui *ui);
